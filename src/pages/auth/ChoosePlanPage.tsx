@@ -108,7 +108,7 @@ export default function ChoosePlanPage() {
 					</p>
 				</div>
 
-				{founding.isFoundingAgent && (
+				{/* {founding.isFoundingAgent && (
 					<p
 						className={cn(
 							"mx-auto mt-8 max-w-2xl rounded-md border px-4 py-3 text-center text-sm",
@@ -117,7 +117,7 @@ export default function ChoosePlanPage() {
 					>
 						As one of our first shops, you get Basic or Pro free for three months, then founding prices for a year.
 					</p>
-				)}
+				)} */}
 
 				{loading ? (
 					<div className="flex justify-center py-24">
@@ -255,7 +255,7 @@ function PlanOption({
 
 			<p className={cn("mt-6 flex items-baseline", t.text)}>{zero}</p>
 			<p className={cn("mt-2 text-sm", t.textSecondary)}>{then}</p>
-			<p className={cn("mt-4 min-h-[2.75rem] text-sm leading-relaxed", t.textSecondary)}>{terms}</p>
+			<p className={cn("mt-4 min-h-[4.25rem] text-sm leading-relaxed", t.textSecondary)}>{terms}</p>
 
 			<button
 				type="button"
