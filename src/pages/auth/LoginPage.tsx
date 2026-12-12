@@ -102,7 +102,9 @@ export default function LoginPage() {
     e.preventDefault();
     setRegisterLoading(true);
     try {
-      await authApi.sendManagerOtp(email);
+      const trimmedEmail = email.trim();
+      setEmail(trimmedEmail);
+      await authApi.sendManagerOtp(trimmedEmail);
       setRegisterStep("otp");
       startResendCooldown();
       success(`A 6-digit code was sent to ${email}`, "Check your email", 4000);
