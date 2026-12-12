@@ -45,7 +45,7 @@ export const sharedRoutes: RouteConfig[] = [
     permissions: [PERMISSIONS.MESSAGES_VIEW],
   },
   {
-    path: "reports",
+    path: "reports/*",
     component: ReportsPage,
     permissions: [PERMISSIONS.REPORTS_VIEW, PERMISSIONS.DASHBOARD_ANALYTICS],
   },
