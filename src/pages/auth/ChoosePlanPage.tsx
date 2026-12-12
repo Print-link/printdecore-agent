@@ -176,32 +176,45 @@ function PlanOption({
 	const t = useThemeClasses();
 	const payAsYouGo = plan.slug === "starter";
 
-	// The price, and what happens after the trial
-	let price: ReactNode;
-	let regular: string | null = null;
+	// Today's price is GHS 0 on every plan; what follows is shown under it
+	const zero = (
+		<>
+			<span className="text-[2.75rem] font-semibold leading-none tracking-tight">GHS 0</span>
+			<span className={cn("ml-2 text-sm", t.textSecondary)}>
+				{payAsYouGo ? "a month" : trialMonths ? `for ${trialMonths} months` : "during your trial"}
+			</span>
+		</>
+	);
+	let then: ReactNode;
 	let terms: string;
 	if (payAsYouGo) {
 		const rate = foundingPrices && plan.foundingCommissionRate != null ? plan.foundingCommissionRate : plan.commissionRate;
-		if (rate !== plan.commissionRate) regular = `${plan.commissionRate}%`;
-		price = (
+		then = (
 			<>
-				<span className="text-4xl font-semibold tracking-tight">{rate}%</span>
-				<span className={cn("ml-1.5 text-sm", t.textSecondary)}>per paid order</span>
+				Then <span className={cn("font-semibold", t.text)}>{rate}%</span> per paid order
+				{rate !== plan.commissionRate && (
+					<>
+						{" "}
+						<s>{plan.commissionRate}%</s>
+					</>
+				)}
 			</>
 		);
-		terms = "No monthly fee. You pay only when a customer's order is paid.";
+		terms = "No monthly fee, ever. You pay only when a customer's order is paid.";
 	} else {
 		const monthly = foundingPrices && plan.foundingPriceMonthly != null ? plan.foundingPriceMonthly : plan.priceMonthly;
-		if (monthly !== plan.priceMonthly) regular = `GHS ${cedis(plan.priceMonthly)}`;
-		price = (
+		then = (
 			<>
-				<span className="text-4xl font-semibold tracking-tight">GHS {cedis(monthly)}</span>
-				<span className={cn("ml-1.5 text-sm", t.textSecondary)}>a month</span>
+				Then <span className={cn("font-semibold", t.text)}>GHS {cedis(monthly)}</span> a month
+				{monthly !== plan.priceMonthly && (
+					<>
+						{" "}
+						<s>GHS {cedis(plan.priceMonthly)}</s>
+					</>
+				)}
 			</>
 		);
-		terms = trialMonths
-			? `Free for ${trialMonths} months, then GHS ${cedis(monthly)} a month. No card needed today.`
-			: `Starts with a free trial. No card needed today.`;
+		terms = "Nothing to pay today and no card needed. When the trial ends, you decide whether to keep it.";
 	}
 
 	const includes = [
@@ -240,15 +253,9 @@ function PlanOption({
 			</h2>
 			{plan.tagline && <p className={cn("mt-1 text-sm", t.textSecondary)}>{plan.tagline}</p>}
 
-			<p className={cn("mt-6 flex items-baseline", t.text)}>{price}</p>
-			<p className={cn("mt-1 h-5 text-sm", t.textTertiary)}>
-				{regular && (
-					<>
-						<s>{regular}</s> after the founding period
-					</>
-				)}
-			</p>
-			<p className={cn("mt-3 min-h-[2.75rem] text-sm leading-relaxed", t.textSecondary)}>{terms}</p>
+			<p className={cn("mt-6 flex items-baseline", t.text)}>{zero}</p>
+			<p className={cn("mt-2 text-sm", t.textSecondary)}>{then}</p>
+			<p className={cn("mt-4 min-h-[2.75rem] text-sm leading-relaxed", t.textSecondary)}>{terms}</p>
 
 			<button
 				type="button"
@@ -264,7 +271,7 @@ function PlanOption({
 				)}
 			>
 				{busy && <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />}
-				{busy ? "Starting…" : payAsYouGo ? "Start with Pay as you go" : "Start free trial"}
+				{busy ? "Starting…" : payAsYouGo ? "Start for free" : `Start ${trialMonths ? `${trialMonths} months` : "trial"} free`}
 			</button>
 
 			<ul className={cn("mt-7 space-y-3 border-t pt-6 text-sm", t.isDark ? "border-gray-800" : "border-gray-100")}>
