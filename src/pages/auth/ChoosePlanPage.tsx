@@ -255,7 +255,7 @@ function PlanOption({
 
 			<p className={cn("mt-6 flex items-baseline", t.text)}>{zero}</p>
 			<p className={cn("mt-2 text-sm", t.textSecondary)}>{then}</p>
-			<p className={cn("mt-4 min-h-[2.75rem] text-sm leading-relaxed", t.textSecondary)}>{terms}</p>
+			<p className={cn("mt-4 min-h-[4.25rem] text-sm leading-relaxed", t.textSecondary)}>{terms}</p>
 
 			<button
 				type="button"
