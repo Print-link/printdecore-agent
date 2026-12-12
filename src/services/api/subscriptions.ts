@@ -2,13 +2,28 @@ import { apiClient } from "./client";
 
 // ─── Types ──────────────────────────────────────────────────────────────
 
+/** starter = Pay as you go, growth = Basic, pro = Pro, enterprise = Enterprise */
+export type PlanSlug = "starter" | "growth" | "pro" | "enterprise";
+
 export interface Plan {
   id: string;
-  slug: "starter" | "growth" | "enterprise";
+  slug: PlanSlug;
   name: string;
+  /** Pesewas */
   priceMonthly: number;
   priceYearly: number;
+  /** Percentage, e.g. 5 */
   commissionRate: number;
+  tagline: string | null;
+  /** Orders a month the plan is sized for; null = no figure. Never a block. */
+  includedOrders: number | null;
+  /** Founding agents' prices (pesewas) and rate; null = none */
+  foundingPriceMonthly: number | null;
+  foundingPriceYearly: number | null;
+  foundingCommissionRate: number | null;
+  /** false = agreed per shop (Enterprise) */
+  isSelfServe: boolean;
+  sortOrder: number;
   maxBranches: number;
   maxClerksPerBranch: number;
   maxOrdersPerMonth: number;
@@ -38,9 +53,20 @@ export interface Subscription {
   currentPeriodStart: string | null;
   currentPeriodEnd: string | null;
   paystackSubscriptionCode: string | null;
+  isFounding: boolean;
   cancelledAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface FoundingStatus {
+  /** Joined on or before the founding deadline */
+  isFoundingAgent: boolean;
+  /** YYYY-MM-DD */
+  deadline: string;
+  /** When founding prices stop being offered (ISO) */
+  foundingPricesUntil: string | null;
+  foundingPricesActive: boolean;
 }
 
 export interface CurrentPlanResponse {
@@ -48,6 +74,7 @@ export interface CurrentPlanResponse {
   subscription: Subscription;
   isTrialing: boolean;
   daysRemaining: number | null;
+  founding: FoundingStatus;
 }
 
 export interface SubscribeResponse {
@@ -70,7 +97,7 @@ export const subscriptionApi = {
   },
 
   subscribe: async (params: {
-    planSlug: "growth" | "enterprise";
+    planSlug: PlanSlug;
     billingCycle: "monthly" | "yearly";
   }): Promise<SubscribeResponse> => {
     const { data } = await apiClient.post("/subscriptions/subscribe", params);

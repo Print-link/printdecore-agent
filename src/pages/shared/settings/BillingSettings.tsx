@@ -1,0 +1,513 @@
+/**
+ * Billing
+ *
+ * The shop's plan and the plans it can move to, as a row of plan cards:
+ * name and who it's for, the price with a small pill under it (the founding
+ * price for founding agents, otherwise the yearly saving), the plan's sizes
+ * as ruled rows, one full-width button, and the plan's features as chips.
+ *
+ * Paying opens Paystack; Paystack sends the agent back here with a
+ * reference, and the webhook turns the plan on a moment later.
+ */
+
+import { useEffect, useState, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
+import {
+	subscriptionApi,
+	type CurrentPlanResponse,
+	type Plan,
+} from "../../../services/api/subscriptions";
+import { useThemeClasses } from "../../../lib/theme";
+import { cn } from "../../../lib/utils";
+import { Button, Modal, PageHeader, Section, Skeleton } from "../../../components/ui";
+import { useToast } from "../../../contexts/ToastContext";
+
+type Cycle = "monthly" | "yearly";
+
+const CONTACT_URL = "https://printdecore.com/en-gh/contact";
+
+const cedis = (pesewas: number) =>
+	(pesewas / 100).toLocaleString("en-GH", { maximumFractionDigits: 2 });
+const ghs = (pesewas: number) => `GHS ${cedis(pesewas)}`;
+const day = (iso: string) =>
+	new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const amount = (n: number) => (n < 0 ? "Unlimited" : n.toLocaleString("en-GH"));
+
+/** Pay as you go: a commission, no fee */
+const isCommissionPlan = (p: Plan) => p.priceMonthly === 0 && p.commissionRate > 0;
+
+// ─── Page ────────────────────────────────────────────────────────────
+
+export default function BillingSettings() {
+	const t = useThemeClasses();
+	const queryClient = useQueryClient();
+	const { success, error: showError, info } = useToast();
+	const [params, setParams] = useSearchParams();
+	const [cycle, setCycle] = useState<Cycle>("monthly");
+	const [confirm, setConfirm] = useState<
+		{ kind: "start"; plan: Plan } | { kind: "payg" } | null
+	>(null);
+
+	const plansQuery = useQuery({
+		queryKey: ["billingPlans"],
+		queryFn: subscriptionApi.getPlans,
+		staleTime: 10 * 60_000,
+	});
+	const currentQuery = useQuery({
+		queryKey: ["billingCurrent"],
+		queryFn: subscriptionApi.getCurrent,
+	});
+
+	// Back from Paystack: the webhook switches the plan on in a few seconds
+	useEffect(() => {
+		if (!params.get("reference") && !params.get("trxref")) return;
+		success("Payment received. Your new plan switches on in a moment.", "Thank you");
+		const timers = [3000, 8000, 15000].map((ms) =>
+			window.setTimeout(
+				() => queryClient.invalidateQueries({ queryKey: ["billingCurrent"] }),
+				ms,
+			),
+		);
+		const next = new URLSearchParams(params);
+		next.delete("reference");
+		next.delete("trxref");
+		setParams(next, { replace: true });
+		return () => timers.forEach(window.clearTimeout);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
+
+	const subscribe = useMutation({
+		mutationFn: (plan: Plan) =>
+			subscriptionApi.subscribe({ planSlug: plan.slug, billingCycle: cycle }),
+		onSuccess: (res) => {
+			window.location.href = res.authorizationUrl;
+		},
+		onError: (e: unknown) =>
+			showError(errorMessage(e, "We couldn't open the payment page. Try again.")),
+	});
+
+	const cancel = useMutation({
+		mutationFn: subscriptionApi.cancel,
+		onSuccess: () => {
+			setConfirm(null);
+			info("Your plan ends at the close of this billing period. After that you're on Pay as you go.");
+			queryClient.invalidateQueries({ queryKey: ["billingCurrent"] });
+		},
+		onError: (e: unknown) => showError(errorMessage(e, "We couldn't change your plan. Try again.")),
+	});
+
+	const updateCard = useMutation({
+		mutationFn: subscriptionApi.updatePaymentMethod,
+		onSuccess: (res) => window.open(res.url, "_blank", "noopener"),
+		onError: (e: unknown) => showError(errorMessage(e, "We couldn't open the card page. Try again.")),
+	});
+
+	const plans = plansQuery.data ?? [];
+	const current = currentQuery.data;
+	const loading = plansQuery.isLoading || currentQuery.isLoading;
+
+	const choose = (plan: Plan) => {
+		if (current?.isTrialing) setConfirm({ kind: "start", plan });
+		else subscribe.mutate(plan);
+	};
+
+	return (
+		<Section>
+			<PageHeader
+				title="Billing"
+				description="Your plan, and the plans you can move to. Prices are in Ghana cedis."
+			/>
+
+			<div className="mt-6 space-y-6">
+				{loading ? (
+					<Skeleton className="h-28 rounded-xl" />
+				) : current ? (
+					<CurrentPlanBanner
+						current={current}
+						onUpdateCard={() => updateCard.mutate()}
+						updatingCard={updateCard.isPending}
+					/>
+				) : null}
+
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<h3 className={cn("text-lg font-semibold", t.text)}>Plans</h3>
+					<CycleSwitch value={cycle} onChange={setCycle} />
+				</div>
+
+				{loading ? (
+					<div className="grid gap-5 [grid-template-columns:repeat(auto-fill,minmax(18.5rem,1fr))]">
+						{[0, 1, 2, 3].map((i) => (
+							<Skeleton key={i} className="h-[34rem] rounded-xl" />
+						))}
+					</div>
+				) : plansQuery.isError || currentQuery.isError ? (
+					<p className={cn("text-sm", t.textSecondary)}>
+						We couldn't load the plans. Refresh the page to try again.
+					</p>
+				) : (
+					<div className="grid gap-5 [grid-template-columns:repeat(auto-fill,minmax(18.5rem,1fr))]">
+						{plans.map((plan) => (
+							<PlanCard
+								key={plan.id}
+								plan={plan}
+								cycle={cycle}
+								current={current!}
+								busy={subscribe.isPending && subscribe.variables?.id === plan.id}
+								onChoose={() => choose(plan)}
+								onPayAsYouGo={() => setConfirm({ kind: "payg" })}
+							/>
+						))}
+					</div>
+				)}
+
+				<div className={cn("space-y-1 text-xs leading-relaxed", t.textTertiary)}>
+					<p>Monthly and yearly plans are charged to a card through Paystack.</p>
+					<p>
+						Order counts show what a plan is sized for. Your customers can always order, even past the
+						count.
+					</p>
+				</div>
+			</div>
+
+			{confirm?.kind === "start" && current && (
+				<Modal open onClose={() => setConfirm(null)} title={`Start ${confirm.plan.name} now?`}>
+					<p className={cn("text-sm leading-relaxed", t.textSecondary)}>
+						You're on a free trial until {day(current.subscription.trialEndsAt!)}
+						{current.daysRemaining ? ` (${current.daysRemaining} days left)` : ""}. Paying for{" "}
+						{confirm.plan.name} now ends the free trial today.
+					</p>
+					<div className="mt-6 flex justify-end gap-3">
+						<Button variant="secondary" onClick={() => setConfirm(null)}>
+							Keep my free trial
+						</Button>
+						<Button
+							loading={subscribe.isPending}
+							onClick={() => subscribe.mutate(confirm.plan)}
+						>
+							Start {confirm.plan.name} now
+						</Button>
+					</div>
+				</Modal>
+			)}
+
+			{confirm?.kind === "payg" && current && (
+				<Modal open onClose={() => setConfirm(null)} title="Move to Pay as you go?">
+					<p className={cn("text-sm leading-relaxed", t.textSecondary)}>
+						You keep {current.plan.name} until the end of this billing period
+						{current.subscription.currentPeriodEnd
+							? `, ${day(current.subscription.currentPeriodEnd)}`
+							: ""}
+						. After that there's no monthly fee, and you pay a commission on each paid online order.
+					</p>
+					<div className="mt-6 flex justify-end gap-3">
+						<Button variant="secondary" onClick={() => setConfirm(null)}>
+							Keep {current.plan.name}
+						</Button>
+						<Button loading={cancel.isPending} onClick={() => cancel.mutate()}>
+							Move to Pay as you go
+						</Button>
+					</div>
+				</Modal>
+			)}
+		</Section>
+	);
+}
+
+// ─── Current plan ────────────────────────────────────────────────────
+
+function CurrentPlanBanner({
+	current,
+	onUpdateCard,
+	updatingCard,
+}: {
+	current: CurrentPlanResponse;
+	onUpdateCard: () => void;
+	updatingCard: boolean;
+}) {
+	const t = useThemeClasses();
+	const { plan, subscription: sub, isTrialing, daysRemaining, founding } = current;
+
+	let status: ReactNode;
+	if (isTrialing && sub.trialEndsAt) {
+		status = (
+			<>
+				Free until <strong className={t.text}>{day(sub.trialEndsAt)}</strong>
+				{daysRemaining != null && ` (${daysRemaining} days left)`}.
+				{founding.foundingPricesActive && founding.foundingPricesUntil && (
+					<> After that, as a founding agent, you pay founding prices until {day(founding.foundingPricesUntil)}.</>
+				)}
+			</>
+		);
+	} else if (sub.status === "past_due") {
+		status = <>Your last payment didn't go through. Update your card to keep {plan.name}.</>;
+	} else if (sub.status === "active" && sub.currentPeriodEnd) {
+		status = (
+			<>
+				{sub.billingCycle === "yearly" ? "Yearly" : "Monthly"}, renews {day(sub.currentPeriodEnd)}.
+				{sub.isFounding && " You're paying the founding price."}
+			</>
+		);
+	} else if (sub.status === "cancelled" && sub.currentPeriodEnd) {
+		status = <>Ends {day(sub.currentPeriodEnd)}. After that you're on Pay as you go.</>;
+	} else {
+		status = (
+			<>
+				No monthly fee. You pay {founding.foundingPricesActive && plan.foundingCommissionRate != null
+					? `${plan.foundingCommissionRate}% (your founding rate)`
+					: `${plan.commissionRate}%`}{" "}
+				of each paid online order.
+			</>
+		);
+	}
+
+	return (
+		<div
+			className={cn(
+				"flex flex-wrap items-center justify-between gap-4 rounded-xl p-5",
+				t.isDark ? "bg-gray-800 ring-1 ring-gray-700" : "bg-white ring-1 ring-gray-200",
+			)}
+		>
+			<div className="min-w-0">
+				<p className={cn("text-xs font-semibold uppercase tracking-wider", t.textTertiary)}>Your plan</p>
+				<div className="mt-1 flex flex-wrap items-center gap-2">
+					<span className={cn("text-xl font-bold", t.text)}>{plan.name}</span>
+					{isTrialing && <Pill tone="amber">Free trial</Pill>}
+					{founding.isFoundingAgent && <Pill tone="green">Founding agent</Pill>}
+				</div>
+				<p className={cn("mt-1 text-sm leading-relaxed", t.textSecondary)}>{status}</p>
+			</div>
+			{sub.status === "past_due" && (
+				<Button onClick={onUpdateCard} loading={updatingCard}>
+					Update card
+				</Button>
+			)}
+		</div>
+	);
+}
+
+// ─── Monthly / yearly ────────────────────────────────────────────────
+
+function CycleSwitch({ value, onChange }: { value: Cycle; onChange: (c: Cycle) => void }) {
+	const t = useThemeClasses();
+	return (
+		<div
+			role="radiogroup"
+			aria-label="Billing period"
+			className={cn("inline-flex rounded-lg p-1", t.isDark ? "bg-gray-800" : "bg-gray-100")}
+		>
+			{(["monthly", "yearly"] as const).map((c) => (
+				<button
+					key={c}
+					role="radio"
+					aria-checked={value === c}
+					onClick={() => onChange(c)}
+					className={cn(
+						"rounded-md px-4 py-1.5 text-sm font-semibold transition-colors",
+						value === c
+							? t.isDark
+								? "bg-gray-700 text-white shadow-sm"
+								: "bg-white text-gray-900 shadow-sm"
+							: t.textSecondary,
+					)}
+				>
+					{c === "monthly" ? "Monthly" : "Yearly, 2 months free"}
+				</button>
+			))}
+		</div>
+	);
+}
+
+// ─── A plan ──────────────────────────────────────────────────────────
+
+function PlanCard({
+	plan,
+	cycle,
+	current,
+	busy,
+	onChoose,
+	onPayAsYouGo,
+}: {
+	plan: Plan;
+	cycle: Cycle;
+	current: CurrentPlanResponse;
+	busy: boolean;
+	onChoose: () => void;
+	onPayAsYouGo: () => void;
+}) {
+	const t = useThemeClasses();
+	const founding = current.founding.foundingPricesActive;
+	const isCurrent = current.plan.slug === plan.slug;
+
+	// The price, its unit and the pill under it
+	let prefix = "";
+	let figure: ReactNode;
+	let unit: string;
+	let pill: string | null = null;
+	if (isCommissionPlan(plan)) {
+		figure = `${plan.commissionRate}%`;
+		unit = "/ paid order";
+		pill =
+			founding && plan.foundingCommissionRate != null
+				? `${plan.foundingCommissionRate}% for founding agents`
+				: "No monthly fee";
+	} else {
+		const price = cycle === "monthly" ? plan.priceMonthly : plan.priceYearly;
+		if (!plan.isSelfServe) prefix = "From";
+		figure = (
+			<>
+				<span className="mr-1 text-xl font-bold">GHS</span>
+				{cedis(price)}
+			</>
+		);
+		unit = cycle === "monthly" ? "/ 1 month" : "/ 1 year";
+		const foundingPrice = cycle === "monthly" ? plan.foundingPriceMonthly : plan.foundingPriceYearly;
+		if (!plan.isSelfServe) pill = "Priced for your shop";
+		else if (founding && foundingPrice != null) pill = `${ghs(foundingPrice)} for founding agents`;
+		else if (cycle === "monthly" && plan.priceYearly > 0) pill = `${ghs(plan.priceYearly)} a year, 2 months free`;
+		else if (cycle === "yearly" && plan.priceMonthly > 0)
+			pill = `Save ${ghs(plan.priceMonthly * 12 - plan.priceYearly)} a year`;
+	}
+
+	// The plan's sizes, as ruled rows
+	const rows: Array<[string, string]> = [
+		isCommissionPlan(plan) ? ["GHS 0", "Monthly fee"] : [`${plan.commissionRate}%`, "Commission"],
+		plan.includedOrders != null
+			? [`${amount(plan.includedOrders)} a month`, "Orders included"]
+			: ["Unlimited", "Orders"],
+		[amount(plan.maxBranches), plan.maxBranches === 1 ? "Branch" : "Branches"],
+		[amount(plan.maxClerksPerBranch), "Staff per branch"],
+		[amount(plan.maxServices), "Services"],
+	];
+
+	// What the plan includes, as chips
+	const chips = [
+		plan.hasPaystackSubaccount && "Paystack payouts",
+		plan.hasWhatsapp && "WhatsApp inbox",
+		plan.maxBroadcastsPerMonth !== 0 && "Broadcasts",
+		plan.hasCrm && "Customer list",
+		plan.hasAnalyticsExport && "Reports export",
+		plan.hasPrioritySupport && "Priority support",
+		plan.hasApiAccess && "API access",
+		plan.hasWhiteLabel && "White label",
+	].filter(Boolean) as string[];
+
+	// The button
+	let action: { label: string; onClick?: () => void; href?: string; disabled?: boolean };
+	if (!plan.isSelfServe) action = { label: "Talk to us", href: CONTACT_URL };
+	else if (isCommissionPlan(plan)) {
+		if (isCurrent && !current.isTrialing) action = { label: "Current plan", disabled: true };
+		else if (current.isTrialing) action = { label: "Your plan after the trial", disabled: true };
+		else if (current.subscription.status === "cancelled")
+			action = { label: "Starts when your plan ends", disabled: true };
+		else action = { label: "Move to Pay as you go", onClick: onPayAsYouGo };
+	} else if (isCurrent && current.isTrialing) action = { label: "On your free trial", disabled: true };
+	else if (isCurrent && current.subscription.status !== "cancelled")
+		action = { label: "Current plan", disabled: true };
+	else action = { label: "Choose plan", onClick: onChoose };
+
+	const buttonClass = cn(
+		"flex h-12 w-full items-center justify-center rounded-md text-[0.9375rem] font-bold uppercase tracking-wide transition-colors",
+		action.disabled
+			? t.isDark
+				? "bg-gray-700/60 text-gray-400 cursor-default"
+				: "bg-gray-100 text-gray-500 cursor-default"
+			: "bg-amber-400 text-gray-900 hover:bg-amber-500 active:bg-amber-500",
+	);
+
+	return (
+		<article
+			className={cn(
+				"flex flex-col rounded-xl p-7",
+				t.isDark
+					? "bg-gray-800 ring-1 ring-gray-700"
+					: "bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05),0_12px_32px_-16px_rgba(16,24,40,0.18)] ring-1 ring-gray-200/70",
+				isCurrent && "ring-2 ring-amber-400",
+			)}
+		>
+			<h4 className={cn("text-[1.625rem] font-bold leading-tight", t.text)}>{plan.name}</h4>
+			<p className={cn("mt-2 text-[0.6875rem] font-semibold uppercase tracking-wider", t.textSecondary)}>
+				{plan.tagline ?? " "}
+			</p>
+
+			<div className={cn("mt-6 border-t pt-6", t.borderSubtle)}>
+				<p className={cn("flex items-baseline gap-1.5 whitespace-nowrap", t.text)}>
+					{prefix && (
+						<span className={cn("text-[0.6875rem] font-semibold uppercase", t.textSecondary)}>
+							{prefix}
+						</span>
+					)}
+					<span className="text-[2.5rem] font-bold leading-none tracking-tight">{figure}</span>
+					<span className={cn("text-[0.6875rem] font-semibold uppercase", t.textSecondary)}>{unit}</span>
+				</p>
+				<div className="mt-3 h-8">
+					{pill && <Pill tone={founding && pill.includes("founding") ? "green" : "violet"}>{pill}</Pill>}
+				</div>
+			</div>
+
+			<dl className="mt-4">
+				{rows.map(([value, label]) => (
+					<div key={label} className={cn("flex items-baseline gap-2 border-t py-3", t.borderSubtle)}>
+						<dt className="sr-only">{label}</dt>
+						<dd className={cn("text-[0.9375rem] font-semibold", t.text)}>{value}</dd>
+						<span className={cn("text-[0.625rem] font-semibold uppercase tracking-wider", t.textTertiary)}>
+							{label}
+						</span>
+					</div>
+				))}
+			</dl>
+
+			<div className="mt-3">
+				{action.href ? (
+					<a href={action.href} target="_blank" rel="noopener noreferrer" className={buttonClass}>
+						{action.label}
+					</a>
+				) : (
+					<button
+						type="button"
+						className={buttonClass}
+						disabled={action.disabled || busy}
+						onClick={action.onClick}
+					>
+						{busy ? "Opening payment…" : action.label}
+					</button>
+				)}
+			</div>
+
+			<ul className="mt-5 flex flex-wrap gap-1.5" aria-label={`${plan.name} includes`}>
+				{chips.map((c) => (
+					<li
+						key={c}
+						className={cn(
+							"rounded px-2 py-1 text-[0.625rem] font-semibold uppercase tracking-wide",
+							t.isDark ? "bg-gray-700 text-gray-300" : "bg-gray-100 text-gray-600",
+						)}
+					>
+						{c}
+					</li>
+				))}
+			</ul>
+		</article>
+	);
+}
+
+// ─── Bits ────────────────────────────────────────────────────────────
+
+function Pill({ tone, children }: { tone: "violet" | "green" | "amber"; children: ReactNode }) {
+	const t = useThemeClasses();
+	const tones = {
+		violet: t.isDark ? "bg-violet-500/15 text-violet-300" : "bg-violet-50 text-violet-700",
+		green: t.isDark ? "bg-emerald-500/15 text-emerald-300" : "bg-emerald-50 text-emerald-700",
+		amber: t.isDark ? "bg-amber-500/15 text-amber-300" : "bg-amber-50 text-amber-800",
+	}[tone];
+	return (
+		<span className={cn("inline-flex items-center rounded-md px-2.5 py-1 text-sm font-semibold", tones)}>
+			{children}
+		</span>
+	);
+}
+
+function errorMessage(e: unknown, fallback: string): string {
+	const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+	return msg || fallback;
+}
