@@ -15,8 +15,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import {
 	subscriptionApi,
+	NO_FOUNDING,
+	withPlanDefaults as withDefaults,
 	type CurrentPlanResponse,
-	type FoundingStatus,
 	type Plan,
 } from "../../../services/api/subscriptions";
 import { useThemeClasses } from "../../../lib/theme";
@@ -37,28 +38,6 @@ const amount = (n: number) => (n < 0 ? "Unlimited" : n.toLocaleString("en-GH"));
 
 /** Pay as you go: a commission, no fee */
 const isCommissionPlan = (p: Plan) => p.priceMonthly === 0 && p.commissionRate > 0;
-
-/** Until the backend has the launch plans (migration 101), the founding
- * status and the new plan fields are missing: treat them as off */
-const NO_FOUNDING: FoundingStatus = {
-	isFoundingAgent: false,
-	deadline: "",
-	foundingPricesUntil: null,
-	foundingPricesActive: false,
-};
-
-function withDefaults(plan: Plan): Plan {
-	return {
-		...plan,
-		tagline: plan.tagline ?? null,
-		includedOrders: plan.includedOrders ?? null,
-		foundingPriceMonthly: plan.foundingPriceMonthly ?? null,
-		foundingPriceYearly: plan.foundingPriceYearly ?? null,
-		foundingCommissionRate: plan.foundingCommissionRate ?? null,
-		isSelfServe: plan.isSelfServe ?? plan.slug !== "enterprise",
-		sortOrder: plan.sortOrder ?? 0,
-	};
-}
 
 // ─── Page ────────────────────────────────────────────────────────────
 
