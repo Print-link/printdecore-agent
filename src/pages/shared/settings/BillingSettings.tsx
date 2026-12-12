@@ -418,7 +418,7 @@ function PlanCard({
 	return (
 		<article
 			className={cn(
-				"flex flex-col rounded-xl p-7",
+				"font-display flex flex-col rounded-xl p-7",
 				t.isDark
 					? "bg-gray-800 ring-1 ring-gray-700"
 					: "bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05),0_12px_32px_-16px_rgba(16,24,40,0.18)] ring-1 ring-gray-200/70",
