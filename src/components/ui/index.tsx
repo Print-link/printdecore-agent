@@ -9,10 +9,11 @@ import {
   type SelectHTMLAttributes,
   type JSX,
   forwardRef,
+  useState,
 } from "react";
 import { cn } from "../../lib/utils";
 import { useThemeClasses } from "../../lib/theme";
-import { Spinner, type IconProps } from "../icons";
+import { Spinner, User, type IconProps } from "../icons";
 
 // ─── Card ────────────────────────────────────────────────────────────
 
@@ -498,22 +499,51 @@ const AVATAR_SIZE = {
   lg: "w-12 h-12 text-base",
 } as const;
 
+/** Soft background colours for initials, picked from the name so each person keeps theirs */
+const AVATAR_TONES = [
+  "bg-amber-100 text-amber-800",
+  "bg-sky-100 text-sky-800",
+  "bg-emerald-100 text-emerald-800",
+  "bg-rose-100 text-rose-800",
+  "bg-violet-100 text-violet-800",
+  "bg-orange-100 text-orange-800",
+  "bg-teal-100 text-teal-800",
+];
+
+function toneFor(name: string): string {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return AVATAR_TONES[h % AVATAR_TONES.length];
+}
+
 export function Avatar({ src, name, size = "md", className }: AvatarProps) {
   const t = useThemeClasses();
-  const initials = name
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const showImage = !!src && failedSrc !== src;
 
-  if (src) {
+  // A name that is only a number (unsaved WhatsApp contact) gets a person icon, not "1"
+  const isNumber = /^\+?[\d\s-]+$/.test(name.trim());
+  const initials = isNumber
+    ? ""
+    : name
+        .split(" ")
+        .filter(Boolean)
+        .map((n) => n[0])
+        .join("")
+        .toUpperCase()
+        .slice(0, 2);
+
+  if (showImage) {
     return (
       <img
         src={src}
         alt={name}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setFailedSrc(src!)}
         className={cn(
-          "rounded-full object-cover",
+          "rounded-full object-cover shrink-0",
+          t.isDark ? "bg-gray-700" : "bg-gray-100",
           AVATAR_SIZE[size],
           className,
         )}
@@ -523,14 +553,17 @@ export function Avatar({ src, name, size = "md", className }: AvatarProps) {
 
   return (
     <div
+      aria-label={name}
       className={cn(
-        "rounded-full flex items-center justify-center font-semibold",
+        "rounded-full flex items-center justify-center font-semibold shrink-0",
         AVATAR_SIZE[size],
-        t.isDark ? "bg-gray-700 text-gray-300" : "bg-gray-200 text-gray-600",
+        initials
+          ? t.isDark ? "bg-gray-700 text-gray-200" : toneFor(name)
+          : t.isDark ? "bg-gray-700 text-gray-400" : "bg-gray-100 text-gray-400",
         className,
       )}
     >
-      {initials}
+      {initials || <User size={size === "sm" ? 14 : size === "md" ? 18 : 22} />}
     </div>
   );
 }

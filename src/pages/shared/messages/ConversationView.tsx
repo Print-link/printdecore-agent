@@ -15,6 +15,7 @@ import ContactCrmPanel from "./ContactCrmPanel";
 import SendQuoteModal from "./SendQuoteModal";
 import SendPollModal from "./SendPollModal";
 import SendCatalogModal from "./SendCatalogModal";
+import { useChatQuotes } from "./useChatQuotes";
 
 // ─── Types ──────────────────────────────────────────────────────────────
 
@@ -48,6 +49,7 @@ export default function ConversationView({ chatId, onBack }: ConversationViewPro
   const [reactionPickerMsgId, setReactionPickerMsgId] = useState<string | null>(null);
   const [loadingMedia, setLoadingMedia] = useState<Set<string>>(new Set());
   const [downloadingFile, setDownloadingFile] = useState<Set<string>>(new Set());
+  const [failedMedia, setFailedMedia] = useState<Set<string>>(new Set());
   const [showQuoteModal, setShowQuoteModal] = useState(false);
   const [showPollModal, setShowPollModal] = useState(false);
   const [showCatalogModal, setShowCatalogModal] = useState(false);
@@ -55,9 +57,10 @@ export default function ConversationView({ chatId, onBack }: ConversationViewPro
   // ─── Derived state ────────────────────────────────────────────────
   const chat = chats.find((c) => c.id === chatId);
   const isContactTyping = typingChats.has(chatId);
-  const isDirectChat = chat && !chat.isGroup;
+  const isDirectChat = chat ? !chat.isGroup : !chatId.endsWith("@g.us");
+  const { quotes, loading: quotesLoading, justPaidId, refresh: refreshQuotes } = useChatQuotes(chatId, isDirectChat);
   const chatMessages = useMemo(() => messages.get(chatId) || [], [messages, chatId]);
-  const contactPhone = chatId.replace("@s.whatsapp.net", "").replace("@c.us", "");
+  const contactPhone = chatId.split("@")[0].split(":")[0];
 
   // ─── Effects ──────────────────────────────────────────────────────
 
@@ -66,6 +69,7 @@ export default function ConversationView({ chatId, onBack }: ConversationViewPro
       loadMessages(chatId);
       setReplyingTo(null);
       setReactionPickerMsgId(null);
+      setFailedMedia(new Set());
     }
   }, [chatId, loadMessages]);
 
@@ -117,25 +121,41 @@ export default function ConversationView({ chatId, onBack }: ConversationViewPro
     }
   }, []);
 
-  const handleDownloadMedia = useCallback(async (messageId: string) => {
+  /** Fetch a message's file from WhatsApp and show it in the chat. Returns the result. */
+  const fetchMedia = useCallback(async (messageId: string) => {
     setLoadingMedia((prev) => new Set(prev).add(messageId));
+    setFailedMedia((prev) => { const n = new Set(prev); n.delete(messageId); return n; });
     try {
       const result = await apiService.downloadMessageMedia(messageId);
-      if (result?.mediaUrl) {
-        const chatMsgs = messages.get(chatId);
-        if (chatMsgs) {
-          useWhatsAppStore.getState().setMessages(chatId, chatMsgs.map((m) => m.id === messageId ? { ...m, mediaUrl: result.mediaUrl } : m));
-        }
-        await handleSaveFile(result.mediaUrl, result.filename || "file", messageId);
+      if (!result?.mediaUrl) throw new Error("No file");
+      // Read the latest messages, not the ones from when this callback was made
+      const store = useWhatsAppStore.getState();
+      const current = store.messages.get(chatId);
+      if (current) {
+        store.setMessages(chatId, current.map((m) => (m.id === messageId ? { ...m, mediaUrl: result.mediaUrl } : m)));
       }
-    } catch { /* silent */ } finally {
+      return result;
+    } catch {
+      setFailedMedia((prev) => new Set(prev).add(messageId));
+      return null;
+    } finally {
       setLoadingMedia((prev) => { const n = new Set(prev); n.delete(messageId); return n; });
     }
-  }, [chatId, messages, handleSaveFile]);
+  }, [chatId]);
+
+  const handleLoadMedia = useCallback((messageId: string) => {
+    void fetchMedia(messageId);
+  }, [fetchMedia]);
+
+  const handleDownloadMedia = useCallback(async (messageId: string) => {
+    const result = await fetchMedia(messageId);
+    if (result) await handleSaveFile(result.mediaUrl, result.filename || "file", messageId);
+  }, [fetchMedia, handleSaveFile]);
 
   const handleQuoteSent = useCallback(async (_quoteId: string, text: string) => {
     try { await sendMessage(chatId, text); } catch { /* silent */ }
-  }, [chatId, sendMessage]);
+    refreshQuotes();
+  }, [chatId, sendMessage, refreshQuotes]);
 
   // ─── Render ───────────────────────────────────────────────────────
 
@@ -155,14 +175,21 @@ export default function ConversationView({ chatId, onBack }: ConversationViewPro
         onShowCatalog={() => setShowCatalogModal(true)}
       />
 
-      {isDirectChat && <QuoteTracker chatId={chatId} />}
+      {isDirectChat && (
+        <QuoteTracker quotes={quotes} loading={quotesLoading} justPaidId={justPaidId} onRefresh={refreshQuotes} />
+      )}
       {isDirectChat && hasCrm && (
         <ContactCrmPanel chatId={chatId} contactPhone={contactPhone} contactName={chat?.name} />
       )}
 
       <MessageList
+        chatId={chatId}
         chatMessages={chatMessages}
         isLoading={isLoadingMessages}
+        isGroup={!isDirectChat}
+        quotes={quotes}
+        failedMedia={failedMedia}
+        onLoadMedia={handleLoadMedia}
         reactionPickerMsgId={reactionPickerMsgId}
         downloadingFile={downloadingFile}
         loadingMedia={loadingMedia}

@@ -40,6 +40,9 @@ import { settlementsApi } from "../services/api/settlements";
 import { useWalkthroughStore } from "../stores/walkthroughStore";
 import { WalkthroughTooltip } from "../components/shared/WalkthroughTooltip";
 import { useWhatsAppStore } from "../stores/whatsappStore";
+import { whatsappService } from "../services/whatsappService";
+import type { WhatsAppQuote } from "../services/api/whatsappQuotes";
+import { formatMoney } from "../pages/shared/messages/useChatQuotes";
 import { usePermissions, PERMISSIONS } from "../hooks/usePermissions";
 import { needsQuote, quoteUrgency, useNow } from "../lib/quoteUrgency";
 
@@ -88,7 +91,7 @@ export default function AppLayout() {
   const { theme, toggleTheme } = useTheme();
   const t = useThemeClasses();
   const { settings, playSound } = useSettings();
-  const { info } = useToast();
+  const { info, success } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -105,6 +108,23 @@ export default function AppLayout() {
     ensureStatusChecked,
     connect: connectWhatsApp,
   } = useWhatsAppStore();
+
+  // Tell the shop the moment a WhatsApp quote is paid, whichever page they're on
+  useEffect(() => {
+    const onQuote = (quote: WhatsAppQuote, chatId: string) => {
+      if (quote.status !== "paid") return;
+      const chatName =
+        useWhatsAppStore.getState().chats.find((c) => c.id === chatId)?.name || quote.contactName;
+      success(
+        `${formatMoney(quote.amount, quote.currency)} for ${quote.category}${chatName ? ` from ${chatName}` : ""}.`,
+        "Quote paid",
+        8000,
+      );
+      playSound("payment");
+    };
+    whatsappService.on("quote_updated", onQuote);
+    return () => whatsappService.off("quote_updated", onQuote);
+  }, [success, playSound]);
 
   const { isManager, isClerk, hasPermission } = usePermissions();
   const hasBranchSelected = Boolean(selectedBranch);

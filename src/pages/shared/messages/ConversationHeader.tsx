@@ -1,10 +1,11 @@
-import { Avatar, Button, IconButton } from "../../../components/ui";
+import { Avatar, IconButton } from "../../../components/ui";
 import { ArrowLeft, Receipt, BarChart3, ShoppingBag } from "../../../components/icons";
 import type { WhatsAppChat } from "../../../types/whatsapp";
 import { useThemeClasses } from "../../../lib/theme";
 import { cn } from "../../../lib/utils";
 import LabelPicker from "./LabelPicker";
 import { ConversationHeaderSkeleton } from "./skeletons";
+import { chatSubtitle } from "./chatDisplay";
 
 interface ConversationHeaderProps {
   chat: WhatsAppChat | undefined;
@@ -29,47 +30,62 @@ export default function ConversationHeader({
 
   if (!chat && isLoading) return <ConversationHeaderSkeleton />;
 
+  const subtitle = chat ? chatSubtitle(chat) : "";
+  const toolBtn = cn(
+    "inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors",
+    t.isDark ? "text-gray-300 hover:bg-gray-700" : "text-gray-600 hover:bg-gray-100",
+  );
+
   return (
-    <div
+    <header
       className={cn(
-        "px-3 py-3 md:px-6 md:py-4 border-b flex items-center gap-3 md:gap-4",
+        "px-3 md:px-5 h-16 border-b flex items-center gap-3 shrink-0",
         t.isDark ? "bg-gray-800" : "bg-white",
         t.border,
       )}
     >
-      <IconButton icon={ArrowLeft} onClick={onBack} label="Back" />
+      <div className="md:hidden">
+        <IconButton icon={ArrowLeft} onClick={onBack} label="Back to conversations" />
+      </div>
       {chat && (
         <>
           <Avatar src={chat.pictureUrl} name={chat.name} size="md" />
           <div className="flex-1 min-w-0">
-            <h3 className={cn("text-base font-semibold", t.text)}>{chat.name}</h3>
-            {isTyping ? (
-              <p className="text-xs text-amber-500 font-medium animate-pulse">typing...</p>
-            ) : chat.isGroup ? (
-              <p className={cn("text-xs", t.textSecondary)}>Group</p>
-            ) : hasLabels ? (
-              <LabelPicker chatId={chatId} compact />
-            ) : null}
+            <h3 className={cn("text-[15px] font-semibold leading-tight truncate", t.text)}>{chat.name}</h3>
+            <div className="flex items-center gap-2 min-w-0 mt-0.5">
+              {isTyping ? (
+                <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">typing…</p>
+              ) : (
+                subtitle && <p className={cn("text-xs truncate", t.textSecondary)}>{subtitle}</p>
+              )}
+              {!chat.isGroup && hasLabels && !isTyping && <LabelPicker chatId={chatId} compact />}
+            </div>
           </div>
           {!chat.isGroup && (
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               {hasPolls && (
-                <Button variant="secondary" size="sm" icon={BarChart3} onClick={onShowPoll}>
-                  <span className="hidden sm:inline">Poll</span>
-                </Button>
+                <button onClick={onShowPoll} className={toolBtn} title="Send a poll">
+                  <BarChart3 size={16} />
+                  <span className="hidden lg:inline">Poll</span>
+                </button>
               )}
               {hasCatalog && (
-                <Button variant="secondary" size="sm" icon={ShoppingBag} onClick={onShowCatalog}>
-                  <span className="hidden sm:inline">Catalog</span>
-                </Button>
+                <button onClick={onShowCatalog} className={toolBtn} title="Send your catalogue">
+                  <ShoppingBag size={16} />
+                  <span className="hidden lg:inline">Catalogue</span>
+                </button>
               )}
-              <Button variant="primary" size="sm" icon={Receipt} onClick={onShowQuote}>
-                <span className="hidden sm:inline">Quote</span>
-              </Button>
+              <button
+                onClick={onShowQuote}
+                className="ml-1 inline-flex h-9 items-center gap-1.5 rounded-lg bg-amber-400 px-3 text-sm font-semibold text-gray-900 shadow-sm transition-colors hover:bg-amber-500"
+              >
+                <Receipt size={16} />
+                <span className="hidden sm:inline">Send quote</span>
+              </button>
             </div>
           )}
         </>
       )}
-    </div>
+    </header>
   );
 }

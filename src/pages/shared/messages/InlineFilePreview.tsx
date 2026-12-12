@@ -122,16 +122,16 @@ export default function InlineFilePreview({
   // ─── IMAGE ──────────────────────────────────────────────────────────
   if (kind === "image") {
     return (
-      <div className="mb-1">
-        <a href={url} target="_blank" rel="noopener noreferrer" className="block">
+      <div className="mb-1 w-fit max-w-full">
+        <a href={url} target="_blank" rel="noopener noreferrer" className="block w-fit max-w-full">
           {!imgLoaded && (
-            <div className={cn("w-full aspect-[4/3] rounded-lg animate-pulse", isFromMe ? "bg-amber-300/30" : t.isDark ? "bg-gray-600" : "bg-gray-200")} />
+            <div className={cn("w-64 max-w-full aspect-[4/3] rounded-xl animate-pulse", isFromMe ? "bg-amber-200/40" : t.isDark ? "bg-gray-700" : "bg-gray-100")} />
           )}
           <img
             src={url}
             alt={filename || "Image"}
-            className={cn("max-w-full rounded-lg cursor-pointer hover:opacity-90 transition-opacity", imgLoaded ? "block" : "hidden")}
-            style={{ maxHeight: 400, objectFit: "contain" }}
+            className={cn("max-w-full rounded-xl cursor-zoom-in hover:opacity-95 transition-opacity", imgLoaded ? "block" : "hidden")}
+            style={{ maxHeight: 360, maxWidth: 340, objectFit: "cover" }}
             onLoad={() => setImgLoaded(true)}
             onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; setImgLoaded(true); }}
           />

@@ -24,6 +24,12 @@ export interface WhatsAppQuote {
   paymentStatus: string;
   paymentLink?: string;
   createdAt: string;
+  paidAt?: string;
+  viewedAt?: string;
+  contactName?: string;
+  /** Part of the payment link sent in the chat; used to match the quote to its message */
+  token?: string;
+  whatsappMessageId?: string;
 }
 
 export interface CreateQuoteResponse {
