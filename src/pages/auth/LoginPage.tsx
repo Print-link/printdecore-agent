@@ -196,6 +196,7 @@ export default function LoginPage() {
 
   return (
     <AuthShell
+      scene={mode === "login" ? "sign-in" : registerStep === "form" ? "sign-up" : "verify"}
       below={
         mode === "login" ? (
           <>New to Printdecore?{" "}
@@ -208,10 +209,10 @@ export default function LoginPage() {
         )
       }
     >
-      <h1 className={`text-xl font-semibold ${dark ? "text-white" : "text-gray-900"}`}>
+      <h1 className={`text-2xl font-semibold ${dark ? "text-white" : "text-gray-900"}`}>
         {heading.title}
       </h1>
-      <p className={`mt-1 mb-7 text-sm ${dark ? "text-gray-400" : "text-gray-500"}`}>
+      <p className={`mt-1.5 mb-8 text-sm ${dark ? "text-gray-400" : "text-gray-500"}`}>
         {heading.subtitle}
       </p>
 
