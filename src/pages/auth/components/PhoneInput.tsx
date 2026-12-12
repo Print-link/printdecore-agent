@@ -26,16 +26,16 @@ export default function PhoneInput({
 
   return (
     <div
-      className={`flex h-12 items-center rounded-xl border transition-colors focus-within:border-amber-500 focus-within:ring-4 focus-within:ring-amber-400/20 ${
+      className={`flex h-10 items-center rounded-md border transition-shadow focus-within:border-amber-500 focus-within:ring-2 focus-within:ring-amber-500/25 ${
         theme === "dark"
-          ? "bg-gray-800 border-gray-700"
-          : "bg-white border-gray-300 hover:border-gray-400"
+          ? "bg-gray-950 border-gray-700"
+          : "bg-white border-gray-300"
       }`}
     >
       {/* Country code selector — hidden native select on top of custom display */}
       <div className="relative flex items-center flex-shrink-0">
         <div
-          className={`flex items-center gap-1 pl-3 pr-5 py-2.5 text-sm pointer-events-none ${
+          className={`flex items-center gap-1 pl-3 pr-5 text-sm pointer-events-none ${
             theme === "dark" ? "text-gray-100" : "text-gray-900"
           }`}
         >
@@ -82,7 +82,7 @@ export default function PhoneInput({
         onChange={(e) => onPhoneNumberChange(e.target.value)}
         placeholder="Mobile number"
         required
-        className={`flex-1 min-w-0 h-full border-0 px-3 text-[0.9375rem] focus:outline-none focus:ring-0 bg-transparent ${
+        className={`flex-1 min-w-0 h-full border-0 px-3 text-sm focus:outline-none focus:ring-0 bg-transparent ${
           theme === "dark"
             ? "text-gray-100 placeholder-gray-400"
             : "text-gray-900 placeholder-gray-400"

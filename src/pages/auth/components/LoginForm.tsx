@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import { useTheme } from "../../../contexts/ThemeContext";
-import { Eye, EyeOff, AlertCircle, Mail, Lock } from "../../../components/icons";
+import { Eye, EyeOff, AlertCircle } from "../../../components/icons";
 import type { UserRole } from "../../../types";
 
 interface LoginFormProps {
@@ -59,8 +59,8 @@ export default function LoginForm({
         <div
           role="radiogroup"
           aria-labelledby="login-role-label"
-          className={`grid grid-cols-2 gap-1 p-1 rounded-xl ${
-            theme === "dark" ? "bg-gray-700" : "bg-gray-100"
+          className={`grid grid-cols-2 gap-1 p-1 rounded-md border  ${
+            theme === "dark" ? "bg-gray-950 border-gray-700" : "bg-gray-50 border-gray-200"
           }`}
         >
           {ROLE_OPTIONS.map((option) => {
@@ -72,7 +72,7 @@ export default function LoginForm({
                 role="radio"
                 aria-checked={selected}
                 onClick={() => setUserRole(option.value)}
-                className={`h-10 rounded-lg text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                className={`h-8 rounded text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                   selected
                     ? theme === "dark"
                       ? "bg-gray-900 text-white shadow-sm"
@@ -93,8 +93,6 @@ export default function LoginForm({
         <label htmlFor="login-email" className={labelClass}>
           Email
         </label>
-        <div className="relative">
-        <Mail size={18} className={`pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 ${theme === "dark" ? "text-gray-500" : "text-gray-400"}`} />
         <input
           id="login-email"
           name="email"
@@ -103,12 +101,11 @@ export default function LoginForm({
           autoFocus
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@example.com"
+          
           required
           aria-invalid={!!error}
-          className={`${inputClass} pl-11`}
+          className={inputClass}
         />
-        </div>
       </div>
 
       <div>
@@ -121,14 +118,13 @@ export default function LoginForm({
             className={`text-sm ${
               theme === "dark"
                 ? "text-amber-400 hover:text-amber-300"
-                : "text-amber-600 hover:text-amber-700"
+                : "text-amber-700 hover:text-amber-800"
             } font-medium transition-colors`}
           >
             Forgot password?
           </Link>
         </div>
         <div className="relative">
-          <Lock size={18} className={`pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 ${theme === "dark" ? "text-gray-500" : "text-gray-400"}`} />
           <input
             id="login-password"
             name="password"
@@ -139,31 +135,31 @@ export default function LoginForm({
             onKeyDown={handlePasswordKey}
             onKeyUp={handlePasswordKey}
             onBlur={() => setCapsLockOn(false)}
-            placeholder="Enter your password"
+            
             required
             aria-invalid={!!error}
-            className={`${inputClass} pl-11 pr-11`}
+            className={`${inputClass} pr-10`}
           />
           <button
             type="button"
             onClick={() => setShowPassword(!showPassword)}
             aria-label={showPassword ? "Hide password" : "Show password"}
-            className={`absolute right-4 top-1/2 -translate-y-1/2 ${
+            className={`absolute right-3 top-1/2 -translate-y-1/2 ${
               theme === "dark" ? "text-gray-400" : "text-gray-500"
             }`}
           >
-            {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+            {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
           </button>
         </div>
         {capsLockOn && (
-          <p className="mt-1.5 text-xs text-amber-600">Caps Lock is on</p>
+          <p className="mt-1.5 text-xs text-amber-700">Caps Lock is on</p>
         )}
       </div>
 
       {error && (
         <div
           role="alert"
-          className={`flex items-start gap-2 rounded-xl px-3.5 py-3 text-sm ${
+          className={`flex items-start gap-2 rounded-md px-3 py-2.5 text-sm ${
             theme === "dark"
               ? "bg-red-900/30 text-red-300 border border-red-800"
               : "bg-red-50 text-red-700 border border-red-200"
@@ -177,7 +173,7 @@ export default function LoginForm({
       <button
         type="submit"
         disabled={isSubmitting}
-        className={`w-full h-12 flex items-center justify-center gap-2 px-4 rounded-xl font-semibold text-[0.9375rem] transition-colors shadow-[0_1px_0_rgba(0,0,0,0.06)] ${
+        className={`w-full h-10 flex items-center justify-center gap-2 px-4 rounded-md font-semibold text-sm transition-colors ${
           isSubmitting
             ? "bg-amber-300 cursor-not-allowed"
             : "bg-amber-400 hover:bg-amber-500 active:bg-amber-600"

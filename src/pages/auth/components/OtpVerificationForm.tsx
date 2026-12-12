@@ -47,20 +47,20 @@ export default function OtpVerificationForm({
           aria-label={`Code sent to ${email}`}
           required
           maxLength={6}
-          className={`${inputClass} h-14 text-center text-2xl tracking-[0.5em] font-mono`}
+          className={`${inputClass} h-12 text-center text-xl tracking-[0.4em] tabular-nums`}
         />
       </div>
 
       <button
         type="submit"
         disabled={isSubmitting || otpCode.length !== 6}
-        className={`w-full h-12 px-4 rounded-xl font-semibold text-[0.9375rem] transition-colors ${
+        className={`w-full h-10 px-4 rounded-md font-semibold text-sm transition-colors ${
           isSubmitting || otpCode.length !== 6
             ? "bg-amber-300 cursor-not-allowed"
             : "bg-amber-400 hover:bg-amber-500 active:bg-amber-600"
         } text-gray-900`}
       >
-        {registerLoading ? "Verifying…" : "Verify and create account"}
+        {registerLoading ? "Verifying…" : "Create account"}
       </button>
 
       <div className="flex items-center justify-between text-sm">
@@ -73,7 +73,7 @@ export default function OtpVerificationForm({
               : "text-gray-500 hover:text-gray-700"
           } transition-colors`}
         >
-          &larr; Change details
+          Change details
         </button>
         <button
           type="button"
@@ -84,7 +84,7 @@ export default function OtpVerificationForm({
               ? theme === "dark"
                 ? "text-gray-500 cursor-not-allowed"
                 : "text-gray-400 cursor-not-allowed"
-              : "text-amber-500 hover:text-amber-600"
+              : "text-amber-700 hover:text-amber-800"
           }`}
         >
           {resendCooldown > 0
