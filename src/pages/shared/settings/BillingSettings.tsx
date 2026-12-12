@@ -16,6 +16,7 @@ import { useSearchParams } from "react-router-dom";
 import {
 	subscriptionApi,
 	type CurrentPlanResponse,
+	type FoundingStatus,
 	type Plan,
 } from "../../../services/api/subscriptions";
 import { useThemeClasses } from "../../../lib/theme";
@@ -36,6 +37,28 @@ const amount = (n: number) => (n < 0 ? "Unlimited" : n.toLocaleString("en-GH"));
 
 /** Pay as you go: a commission, no fee */
 const isCommissionPlan = (p: Plan) => p.priceMonthly === 0 && p.commissionRate > 0;
+
+/** Until the backend has the launch plans (migration 101), the founding
+ * status and the new plan fields are missing: treat them as off */
+const NO_FOUNDING: FoundingStatus = {
+	isFoundingAgent: false,
+	deadline: "",
+	foundingPricesUntil: null,
+	foundingPricesActive: false,
+};
+
+function withDefaults(plan: Plan): Plan {
+	return {
+		...plan,
+		tagline: plan.tagline ?? null,
+		includedOrders: plan.includedOrders ?? null,
+		foundingPriceMonthly: plan.foundingPriceMonthly ?? null,
+		foundingPriceYearly: plan.foundingPriceYearly ?? null,
+		foundingCommissionRate: plan.foundingCommissionRate ?? null,
+		isSelfServe: plan.isSelfServe ?? plan.slug !== "enterprise",
+		sortOrder: plan.sortOrder ?? 0,
+	};
+}
 
 // ─── Page ────────────────────────────────────────────────────────────
 
@@ -103,8 +126,15 @@ export default function BillingSettings() {
 		onError: (e: unknown) => showError(errorMessage(e, "We couldn't open the card page. Try again.")),
 	});
 
-	const plans = plansQuery.data ?? [];
-	const current = currentQuery.data;
+	const plans = (plansQuery.data ?? []).map(withDefaults);
+	const current: CurrentPlanResponse | undefined = currentQuery.data
+		? {
+				...currentQuery.data,
+				plan: withDefaults(currentQuery.data.plan),
+				subscription: { ...currentQuery.data.subscription, isFounding: currentQuery.data.subscription?.isFounding ?? false },
+				founding: currentQuery.data.founding ?? NO_FOUNDING,
+			}
+		: undefined;
 	const loading = plansQuery.isLoading || currentQuery.isLoading;
 
 	const choose = (plan: Plan) => {
