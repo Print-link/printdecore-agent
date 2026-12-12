@@ -1,12 +1,17 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useWhatsAppStore } from '../../stores/whatsappStore';
-import { formatDistanceToNow } from 'date-fns';
-import { Search, MessageCircle, Pin, Archive, ArchiveRestore, BellOff, Bell, PinSlash } from '../../components/icons';
+import { Search, MessageCircle, Pin, Archive, ArchiveRestore, BellOff, Bell, PinSlash, CheckCircle } from '../../components/icons';
 import { Card, Avatar, EmptyState } from '../../components/ui';
 import { useThemeClasses } from '../../lib/theme';
 import { cn, formatCount } from '../../lib/utils';
 import ConversationView from './messages/ConversationView';
 import { ChatListSkeleton, SyncingBanner } from './messages/skeletons';
+import { chatListTime, plainPreview } from './messages/chatDisplay';
+import { formatMoney } from './messages/useChatQuotes';
+import { whatsappService } from '../../services/whatsappService';
+import type { WhatsAppQuote } from '../../services/api/whatsappQuotes';
+
+type ChatFilter = 'all' | 'unread' | 'archived';
 
 
 export default function MessagesPage() {
@@ -25,7 +30,19 @@ export default function MessagesPage() {
 		muteChat,
 	} = useWhatsAppStore();
 	const [searchQuery, setSearchQuery] = useState('');
-	const [showArchived, setShowArchived] = useState(false);
+	const [filter, setFilter] = useState<ChatFilter>('all');
+	const showArchived = filter === 'archived';
+	/** Chats where a quote was paid while this page was open: chatId → amount */
+	const [recentPayments, setRecentPayments] = useState<Record<string, string>>({});
+
+	useEffect(() => {
+		const onQuote = (quote: WhatsAppQuote, chatId: string) => {
+			if (quote.status !== 'paid') return;
+			setRecentPayments((prev) => ({ ...prev, [chatId]: formatMoney(quote.amount, quote.currency) }));
+		};
+		whatsappService.on('quote_updated', onQuote);
+		return () => whatsappService.off('quote_updated', onQuote);
+	}, []);
 	const [contextMenu, setContextMenu] = useState<{ chatId: string; x: number; y: number } | null>(null);
 
 	useEffect(() => {
@@ -57,10 +74,12 @@ export default function MessagesPage() {
 	const filteredChats = chats
 		.filter((chat) => {
 			// Filter by archived state
-			if (showArchived) return chat.isArchived;
-			if (chat.isArchived) return false;
-			// Filter by search
-			return chat.name.toLowerCase().includes(searchQuery.toLowerCase());
+			if (showArchived) { if (!chat.isArchived) return false; }
+			else if (chat.isArchived) return false;
+			if (filter === 'unread' && chat.unreadCount === 0 && !recentPayments[chat.id]) return false;
+			// Filter by search: name or number
+			const q = searchQuery.trim().toLowerCase();
+			return !q || chat.name.toLowerCase().includes(q) || chat.id.split('@')[0].includes(q.replace(/[^0-9]/g, '') || '\u0000');
 		})
 		// Sort: pinned first, then by last message time
 		.sort((a, b) => {
@@ -71,6 +90,7 @@ export default function MessagesPage() {
 
 	const archivedCount = chats.filter(c => c.isArchived).length;
 	const totalUnreadCount = chats.filter(c => !c.isArchived).reduce((sum, chat) => sum + chat.unreadCount, 0);
+	const unreadChats = chats.filter(c => !c.isArchived && c.unreadCount > 0).length;
 
 	if (!isConnected) {
 		return (
@@ -88,127 +108,139 @@ export default function MessagesPage() {
 
 	return (
 		<div className={cn('flex h-full overflow-hidden', t.surfaceInset)}>
-			{/* Chat List — full width on mobile, fixed sidebar on desktop */}
-			{/* Hidden on mobile when a conversation is selected */}
+			{/* Chat list — full width on mobile, a column on desktop */}
 			<div className={cn(
-				'w-full md:w-80 border-r flex flex-col',
+				'w-full md:w-[22rem] lg:w-[24rem] border-r flex flex-col shrink-0',
 				t.isDark ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200',
 				selectedChatId ? 'hidden md:flex' : 'flex',
 			)}>
-				{/* Header */}
-				<div className={cn('p-4 border-b', t.border)}>
-					<h2 className={cn('text-lg font-semibold mb-3', t.text)}>
-						Messages
+				<div className="px-4 pt-4 pb-3 space-y-3">
+					<div className="flex items-center justify-between">
+						<h2 className={cn('text-xl font-semibold tracking-tight', t.text)}>Messages</h2>
 						{totalUnreadCount > 0 && (
-							<span className="ml-2 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-400 text-gray-900">
-								{totalUnreadCount}
+							<span className={cn('text-xs font-medium', t.textSecondary)}>
+								{formatCount(totalUnreadCount)} unread
 							</span>
 						)}
-					</h2>
-					{/* Search */}
+					</div>
 					<div className="relative">
-						<Search size={16} className={cn('absolute left-3 top-1/2 transform -translate-y-1/2', t.textSecondary)} />
+						<Search size={16} className={cn('absolute left-3 top-1/2 -translate-y-1/2', t.textTertiary)} />
 						<input
-							type="text"
-							placeholder="Search conversations..."
+							type="search"
+							placeholder="Search name or number"
+							aria-label="Search conversations"
 							value={searchQuery}
 							onChange={(e) => setSearchQuery(e.target.value)}
 							className={cn(
-								'w-full pl-10 pr-4 py-2 rounded-lg text-sm border focus:outline-none focus:ring-2 focus:ring-amber-400',
+								'w-full h-10 pl-9 pr-3 rounded-xl text-sm border-0 ring-1 focus:outline-none focus:ring-2 focus:ring-amber-400',
 								t.isDark
-									? 'bg-gray-700 text-gray-100 placeholder-gray-400 border-gray-600'
-									: 'bg-gray-100 text-gray-900 placeholder-gray-500 border-gray-200'
+									? 'bg-gray-900 text-gray-100 placeholder-gray-500 ring-gray-700'
+									: 'bg-gray-50 text-gray-900 placeholder-gray-400 ring-gray-200',
 							)}
 						/>
 					</div>
+					<div className="flex gap-1.5" role="tablist" aria-label="Filter conversations">
+						{([
+							['all', 'All', 0],
+							['unread', 'Unread', unreadChats],
+							...(archivedCount > 0 ? [['archived', 'Archived', archivedCount]] : []),
+						] as [ChatFilter, string, number][]).map(([key, label, count]) => (
+							<button
+								key={key}
+								role="tab"
+								aria-selected={filter === key}
+								onClick={() => setFilter(key)}
+								className={cn(
+									'inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs font-semibold transition-colors',
+									filter === key
+										? t.isDark ? 'bg-amber-400 text-gray-900' : 'bg-gray-900 text-white'
+										: t.isDark ? 'bg-gray-700 text-gray-300 hover:bg-gray-600' : 'bg-gray-100 text-gray-600 hover:bg-gray-200',
+								)}
+							>
+								{label}
+								{count > 0 && <span className="opacity-70 tabular-nums">{formatCount(count)}</span>}
+							</button>
+						))}
+					</div>
 				</div>
 
-				{/* Filter tabs */}
-				{archivedCount > 0 && (
-					<div className={cn('flex border-b', t.border)}>
-						<button
-							onClick={() => setShowArchived(false)}
-							className={cn(
-								'flex-1 py-2 text-xs font-medium transition-colors',
-								!showArchived ? 'text-amber-500 border-b-2 border-amber-400' : t.textSecondary,
-							)}
-						>
-							All Chats
-						</button>
-						<button
-							onClick={() => setShowArchived(true)}
-							className={cn(
-								'flex-1 py-2 text-xs font-medium transition-colors flex items-center justify-center gap-1',
-								showArchived ? 'text-amber-500 border-b-2 border-amber-400' : t.textSecondary,
-							)}
-						>
-							Archived
-							<span className={cn('px-1.5 py-0.5 rounded-full text-[10px]', t.isDark ? 'bg-gray-700' : 'bg-gray-200')}>
-								{archivedCount}
-							</span>
-						</button>
-					</div>
-				)}
-
-				{/* Chat List */}
+				{/* Chat list */}
 				<div className="flex-1 overflow-y-auto">
-					{/* Syncing banner */}
 					{isSyncingChats && chats.length > 0 && <SyncingBanner />}
 
-					{/* States: skeleton → empty → list */}
 					{chats.length === 0 && isSyncingChats ? (
 						<ChatListSkeleton />
 					) : filteredChats.length === 0 ? (
-						<div className={cn('p-8 text-center', t.textSecondary)}>
-							<p className="text-sm">{searchQuery ? 'No conversations found' : 'No conversations yet'}</p>
+						<div className={cn('px-8 py-12 text-center', t.textSecondary)}>
+							<p className="text-sm">
+								{searchQuery ? 'No conversations match your search' : filter === 'unread' ? 'You are all caught up' : 'No conversations yet'}
+							</p>
 						</div>
 					) : (
-						<div className="divide-y divide-gray-200 dark:divide-gray-700">
+						<ul className="px-2 pb-2">
 							{filteredChats.map((chat) => {
 								const isSelected = selectedChatId === chat.id;
+								const unread = chat.unreadCount > 0;
+								const paid = recentPayments[chat.id];
 								return (
-									<button
-										key={chat.id}
-										onClick={() => setSelectedChat(chat.id)}
-										onContextMenu={(e) => handleContextMenu(e, chat.id)}
-										className={cn(
-											'w-full text-left p-4 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors',
-											isSelected && (t.isDark ? 'bg-gray-700' : 'bg-amber-50'),
-										)}
-									>
-										<div className="flex items-start gap-3">
-											<Avatar src={chat.pictureUrl} name={chat.name} size="lg" className="flex-shrink-0" />
+									<li key={chat.id}>
+										<button
+											onClick={() => {
+												setSelectedChat(chat.id);
+												setRecentPayments((prev) => {
+													if (!prev[chat.id]) return prev;
+													const next = { ...prev };
+													delete next[chat.id];
+													return next;
+												});
+											}}
+											onContextMenu={(e) => handleContextMenu(e, chat.id)}
+											aria-current={isSelected ? 'true' : undefined}
+											className={cn(
+												'relative w-full text-left flex items-center gap-3 px-2.5 py-2.5 rounded-xl transition-colors',
+												isSelected
+													? t.isDark ? 'bg-gray-700' : 'bg-amber-50'
+													: t.isDark ? 'hover:bg-gray-700/50' : 'hover:bg-gray-50',
+											)}
+										>
+											<Avatar src={chat.pictureUrl} name={chat.name} size="lg" />
 											<div className="flex-1 min-w-0">
-												<div className="flex items-center justify-between mb-1">
-													<div className="flex items-center gap-1 min-w-0">
-														<h3 className={cn('text-sm font-semibold truncate', t.text)}>{chat.name}</h3>
+												<div className="flex items-baseline justify-between gap-2">
+													<h3 className={cn('text-sm truncate', unread ? 'font-semibold' : 'font-medium', t.text)}>{chat.name}</h3>
+													<span className={cn(
+														'text-[11px] shrink-0 tabular-nums',
+														unread ? 'font-semibold text-amber-600 dark:text-amber-400' : t.textTertiary,
+													)}>
+														{chatListTime(chat.lastMessage?.timestamp)}
+													</span>
+												</div>
+												<div className="flex items-center justify-between gap-2 mt-0.5">
+													{paid ? (
+														<p className="flex items-center gap-1 text-[13px] font-medium truncate text-emerald-600 dark:text-emerald-400">
+															<CheckCircle size={13} className="shrink-0" />
+															Paid {paid}
+														</p>
+													) : (
+														<p className={cn('text-[13px] truncate', unread ? t.text : t.textSecondary)}>
+															{chat.lastMessage?.body ? plainPreview(chat.lastMessage.body) : <span className="italic opacity-70">No messages yet</span>}
+														</p>
+													)}
+													<span className="flex items-center gap-1 shrink-0">
 														{chat.isMuted && <BellOff size={12} className={t.textTertiary} />}
-													</div>
-													<div className="flex items-center gap-1 flex-shrink-0 ml-2">
-														{chat.isPinned && <Pin size={12} className="text-amber-500" />}
-														{chat.lastMessage && (
-															<span className={cn('text-xs', t.textSecondary)}>
-																{formatDistanceToNow(new Date(chat.lastMessage.timestamp), { addSuffix: true })}
+														{chat.isPinned && <Pin size={12} className={t.textTertiary} />}
+														{unread && (
+															<span className="min-w-[20px] h-5 px-1.5 inline-flex items-center justify-center rounded-full text-[11px] font-bold bg-amber-400 text-gray-900 tabular-nums">
+																{formatCount(chat.unreadCount)}
 															</span>
 														)}
-													</div>
-												</div>
-												<div className="flex items-center justify-between">
-													<p className={cn('text-sm truncate', chat.unreadCount > 0 ? cn(t.text, 'font-semibold') : t.textSecondary)}>
-														{chat.lastMessage?.body || 'No messages'}
-													</p>
-													{chat.unreadCount > 0 && (
-														<span className="ml-2 px-2 py-0.5 rounded-full text-xs font-semibold flex-shrink-0 bg-amber-400 text-gray-900">
-															{formatCount(chat.unreadCount)}
-														</span>
-													)}
+													</span>
 												</div>
 											</div>
-										</div>
-									</button>
+										</button>
+									</li>
 								);
 							})}
-						</div>
+						</ul>
 					)}
 				</div>
 			</div>

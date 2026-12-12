@@ -437,6 +437,10 @@ class WhatsAppService extends EventEmitter {
         break;
       }
 
+      case "quote_updated":
+        if (data.quote && data.chatId) this.emit("quote_updated", data.quote, data.chatId);
+        break;
+
       case "syncing":
         this.emit("syncing");
         break;
