@@ -1,469 +1,279 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { useBranchStore } from "../../stores/branchStore";
-import { useAuthStore } from "../../stores/authStore";
+import { useMemo, useState } from "react";
+import { Routes, Route, useNavigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { formatDistanceToNowStrict } from "date-fns";
+import {
+	Plus,
+	Search,
+	Pin,
+	PinSlash,
+	Trash2,
+	Users,
+	Lock,
+	TrendingUp,
+	Calendar,
+	Package,
+	Layers,
+	Building,
+	Receipt,
+	Clock,
+	CreditCard,
+	Truck,
+	MessageSquare,
+	Banknote,
+	Tag,
+	FileText,
+	ChevronRight,
+} from "../../components/icons";
+import { Button, Modal } from "../../components/ui";
 import { useThemeClasses } from "../../lib/theme";
 import { cn } from "../../lib/utils";
-import { useToast } from "../../contexts/ToastContext";
-import { usePermissions, PERMISSIONS } from "../../hooks/usePermissions";
 import { apiService } from "../../services/api";
-import { generateRevenueReportPdf } from "../../lib/reportPdfGenerator";
-import {
-	Card,
-	PageHeader,
-	Button,
-	Input,
-	Modal,
-	EmptyState,
-	StatusBadge,
-} from "../../components/ui";
-import {
-	FileText,
-	Download,
-	Mail,
-	BarChart3,
-} from "../../components/icons";
-import type { BranchRevenueReport } from "../../types/reports";
+import { useToast } from "../../contexts/ToastContext";
+import { usePermissions } from "../../hooks/usePermissions";
+import type { SavedReport } from "../../types/reports";
+import ReportBuilder from "./reports/ReportBuilder";
+import { REPORT_TEMPLATES, errorMessage, presetLabel, type ReportTemplate } from "./reports/reportConfig";
 
-export default function ReportsPage() {
-	const { selectedBranch } = useBranchStore();
-	const { user } = useAuthStore();
-	const { isClerk, hasPermission } = usePermissions();
+const TEMPLATE_ICONS: Record<ReportTemplate["icon"], typeof TrendingUp> = {
+	trend: TrendingUp,
+	calendar: Calendar,
+	package: Package,
+	layers: Layers,
+	users: Users,
+	building: Building,
+	receipt: Receipt,
+	clock: Clock,
+	card: CreditCard,
+	truck: Truck,
+	chat: MessageSquare,
+	banknote: Banknote,
+	tag: Tag,
+};
+
+const SOURCE_LABELS: Record<string, string> = { orders: "Sales", items: "Products", quotes: "WhatsApp quotes" };
+
+type Tab = "all" | "mine" | "team";
+
+function ReportsLibrary() {
 	const t = useThemeClasses();
+	const navigate = useNavigate();
+	const queryClient = useQueryClient();
 	const { success, error: showError } = useToast();
+	const { isManager } = usePermissions();
+	const [tab, setTab] = useState<Tab>("all");
+	const [query, setQuery] = useState("");
+	const [toDelete, setToDelete] = useState<SavedReport | null>(null);
 
-	const canExport = hasPermission(PERMISSIONS.REPORTS_EXPORT);
+	const catalogQuery = useQuery({ queryKey: ["reportCatalog"], queryFn: apiService.getReportCatalog, staleTime: 10 * 60_000 });
+	const savedQuery = useQuery({ queryKey: ["savedReports"], queryFn: apiService.listSavedReports });
+	const reports = useMemo(() => savedQuery.data ?? [], [savedQuery.data]);
+	const multiBranch = (catalogQuery.data?.branches.length ?? 0) > 1;
 
-	// Date range — default to current month
-	const now = new Date();
-	const firstOfMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
-	const today = now.toISOString().split("T")[0];
-
-	const [startDate, setStartDate] = useState(firstOfMonth);
-	const [endDate, setEndDate] = useState(today);
-	const [showEmailModal, setShowEmailModal] = useState(false);
-	const [recipientEmail, setRecipientEmail] = useState(selectedBranch?.branchEmailAddress || "");
-	const [isSendingEmail, setIsSendingEmail] = useState(false);
-
-	// Clerks use their assigned branch; managers use the selected branch
-	const branchId = isClerk ? user?.branch_id : selectedBranch?.id;
-	const branchName = isClerk ? "Your Branch" : selectedBranch?.name;
-
-	const {
-		data: report,
-		isLoading,
-		isFetching,
-		refetch,
-		isError,
-	} = useQuery<BranchRevenueReport>({
-		queryKey: ["branchRevenueReport", branchId, startDate, endDate],
-		queryFn: () => apiService.getBranchRevenueReport(branchId!, startDate, endDate),
-		enabled: false,
+	const pinMutation = useMutation({
+		mutationFn: (r: SavedReport) => apiService.updateSavedReport(r.id, { isPinned: !r.isPinned }),
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: ["savedReports"] }),
+		onError: (err) => showError(errorMessage(err), "Couldn't pin the report"),
+	});
+	const deleteMutation = useMutation({
+		mutationFn: (r: SavedReport) => apiService.deleteSavedReport(r.id),
+		onSuccess: (_, r) => {
+			queryClient.invalidateQueries({ queryKey: ["savedReports"] });
+			success(`"${r.name}" was deleted.`, "Report deleted");
+			setToDelete(null);
+		},
+		onError: (err) => showError(errorMessage(err), "Couldn't delete the report"),
 	});
 
-	const handleGenerate = () => {
-		if (!branchId) return;
-		if (!startDate || !endDate) {
-			showError("Please select both start and end dates", "Missing Dates");
-			return;
-		}
-		if (startDate > endDate) {
-			showError("Start date must be before end date", "Invalid Range");
-			return;
-		}
-		refetch();
-	};
+	const visible = reports.filter((r) => {
+		if (tab === "mine" && !r.isOwner) return false;
+		if (tab === "team" && r.visibility !== "team") return false;
+		const q = query.trim().toLowerCase();
+		return !q || r.name.toLowerCase().includes(q) || (r.description ?? "").toLowerCase().includes(q);
+	});
+	const templates = REPORT_TEMPLATES.filter((x) => !x.multiBranch || multiBranch);
+	const canManage = (r: SavedReport) => r.isOwner || isManager;
 
-	const handleDownloadPdf = () => {
-		if (!report) return;
-		generateRevenueReportPdf(report);
-		success("PDF downloaded successfully", "Download Complete");
-	};
-
-	const handleEmailReport = async () => {
-		if (!branchId || !report) return;
-		if (!recipientEmail) {
-			showError("Please enter a recipient email", "Missing Email");
-			return;
-		}
-		setIsSendingEmail(true);
-		try {
-			const message = await apiService.emailBranchRevenueReport(
-				branchId,
-				startDate,
-				endDate,
-				recipientEmail
-			);
-			success(message, "Email Sent");
-			setShowEmailModal(false);
-		} catch (err) {
-			showError(
-				err instanceof Error ? err.message : "Failed to send email",
-				"Email Failed"
-			);
-		} finally {
-			setIsSendingEmail(false);
-		}
-	};
-
-	if (!branchId) {
-		return (
-			<div className="space-y-6">
-				<PageHeader title="Reports" description="Select a branch to generate reports" />
-				<EmptyState
-					icon={FileText}
-					title="No Branch Selected"
-					description="Please select a branch from the sidebar to generate revenue reports."
-				/>
-			</div>
-		);
-	}
+	const card = t.isDark ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200";
 
 	return (
-		<div className="space-y-6">
-			<PageHeader
-				title="Revenue Report"
-				description={branchName}
-				actions={
-					report && canExport ? (
-						<div className="flex gap-2">
-							<Button icon={Download} onClick={handleDownloadPdf}>
-								Download PDF
-							</Button>
-							<Button
-								variant="secondary"
-								icon={Mail}
-								onClick={() => setShowEmailModal(true)}
-							>
-								Email Report
-							</Button>
-						</div>
-					) : undefined
-				}
-			/>
-
-			{/* Date Range & Generate */}
-			<Card>
-				<div className="flex flex-wrap items-end gap-4">
-					<div className="flex-1 min-w-[180px]">
-						<Input
-							label="Start Date"
-							type="date"
-							value={startDate}
-							onChange={(e) => setStartDate(e.target.value)}
-						/>
-					</div>
-					<div className="flex-1 min-w-[180px]">
-						<Input
-							label="End Date"
-							type="date"
-							value={endDate}
-							onChange={(e) => setEndDate(e.target.value)}
-						/>
-					</div>
-					<Button
-						icon={BarChart3}
-						onClick={handleGenerate}
-						loading={isLoading || isFetching}
-					>
-						Generate Report
-					</Button>
-				</div>
-			</Card>
-
-			{/* Error state */}
-			{isError && (
-				<Card>
-					<EmptyState
-						icon={FileText}
-						title="Failed to generate report"
-						description="Something went wrong. Please try again."
-						action={<Button onClick={handleGenerate}>Retry</Button>}
-					/>
-				</Card>
-			)}
-
-			{/* Report Preview */}
-			{report && (
-				<>
-					{/* Summary Cards */}
-					<div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-						<SummaryCard
-							label="Total Revenue"
-							value={formatCurrency(report.summary.totalRevenue)}
-							t={t}
-						/>
-						<SummaryCard
-							label="Total Orders"
-							value={String(report.summary.totalOrders)}
-							t={t}
-						/>
-						<SummaryCard
-							label="Avg Order Value"
-							value={formatCurrency(report.summary.averageOrderValue)}
-							t={t}
-						/>
-						<SummaryCard
-							label="Paid Revenue"
-							value={formatCurrency(report.summary.paidRevenue)}
-							highlight="green"
-							t={t}
-						/>
-						<SummaryCard
-							label="Pending Revenue"
-							value={formatCurrency(report.summary.pendingRevenue)}
-							highlight="amber"
-							t={t}
-						/>
-					</div>
-
-					{/* Revenue by Status */}
-					{report.revenueByStatus.length > 0 && (
-						<Card>
-							<h3 className={cn("text-lg font-semibold mb-4", t.text)}>
-								Revenue by Status
-							</h3>
-							<div className="overflow-x-auto">
-								<table className="w-full text-sm">
-									<thead>
-										<tr className={cn("border-b", t.border)}>
-											<th className={cn("text-left py-2 px-3 font-medium", t.textSecondary)}>Status</th>
-											<th className={cn("text-right py-2 px-3 font-medium", t.textSecondary)}>Orders</th>
-											<th className={cn("text-right py-2 px-3 font-medium", t.textSecondary)}>Revenue</th>
-										</tr>
-									</thead>
-									<tbody>
-										{report.revenueByStatus.map((s) => (
-											<tr key={s.status} className={cn("border-b last:border-0", t.borderSubtle)}>
-												<td className="py-2.5 px-3">
-													<StatusBadge status={s.status} />
-												</td>
-												<td className={cn("text-right py-2.5 px-3", t.text)}>{s.orderCount}</td>
-												<td className={cn("text-right py-2.5 px-3 font-medium", t.text)}>
-													{formatCurrency(s.revenue)}
-												</td>
-											</tr>
-										))}
-									</tbody>
-								</table>
-							</div>
-						</Card>
-					)}
-
-					{/* Category Performance */}
-					{report.categoryPerformance.length > 0 && (
-						<Card>
-							<h3 className={cn("text-lg font-semibold mb-4", t.text)}>
-								Category & Service Performance
-							</h3>
-							<div className="overflow-x-auto">
-								<table className="w-full text-sm">
-									<thead>
-										<tr className={cn("border-b", t.border)}>
-											<th className={cn("text-left py-2 px-3 font-medium", t.textSecondary)}>Category</th>
-											<th className={cn("text-left py-2 px-3 font-medium", t.textSecondary)}>Service</th>
-											<th className={cn("text-right py-2 px-3 font-medium", t.textSecondary)}>Orders</th>
-											<th className={cn("text-right py-2 px-3 font-medium", t.textSecondary)}>Items</th>
-											<th className={cn("text-right py-2 px-3 font-medium", t.textSecondary)}>Revenue</th>
-										</tr>
-									</thead>
-									<tbody>
-										{report.categoryPerformance.map((c, i) => (
-											<tr key={i} className={cn("border-b last:border-0", t.borderSubtle)}>
-												<td className={cn("py-2.5 px-3", t.text)}>{c.categoryName}</td>
-												<td className={cn("py-2.5 px-3", t.textSecondary)}>{c.serviceName}</td>
-												<td className={cn("text-right py-2.5 px-3", t.text)}>{c.orderCount}</td>
-												<td className={cn("text-right py-2.5 px-3", t.text)}>{c.itemCount}</td>
-												<td className={cn("text-right py-2.5 px-3 font-medium", t.text)}>
-													{formatCurrency(c.revenue)}
-												</td>
-											</tr>
-										))}
-									</tbody>
-								</table>
-							</div>
-						</Card>
-					)}
-
-					{/* Daily Trend */}
-					{report.dailyTrend.length > 0 && (
-						<Card>
-							<h3 className={cn("text-lg font-semibold mb-4", t.text)}>
-								Daily Revenue Trend
-							</h3>
-							<div className="overflow-x-auto max-h-80 overflow-y-auto">
-								<table className="w-full text-sm">
-									<thead className="sticky top-0">
-										<tr className={cn("border-b", t.border, t.isDark ? "bg-gray-800" : "bg-white")}>
-											<th className={cn("text-left py-2 px-3 font-medium", t.textSecondary)}>Date</th>
-											<th className={cn("text-right py-2 px-3 font-medium", t.textSecondary)}>Orders</th>
-											<th className={cn("text-right py-2 px-3 font-medium", t.textSecondary)}>Revenue</th>
-										</tr>
-									</thead>
-									<tbody>
-										{report.dailyTrend.map((d) => (
-											<tr key={d.date} className={cn("border-b last:border-0", t.borderSubtle)}>
-												<td className={cn("py-2.5 px-3", t.text)}>{formatDate(d.date)}</td>
-												<td className={cn("text-right py-2.5 px-3", t.text)}>{d.orderCount}</td>
-												<td className={cn("text-right py-2.5 px-3 font-medium", t.text)}>
-													{formatCurrency(d.revenue)}
-												</td>
-											</tr>
-										))}
-									</tbody>
-								</table>
-							</div>
-						</Card>
-					)}
-
-					{/* Order Details */}
-					{report.orders.length > 0 && (
-						<Card>
-							<h3 className={cn("text-lg font-semibold mb-4", t.text)}>
-								Order Details ({report.orders.length} orders)
-							</h3>
-							<div className="overflow-x-auto max-h-96 overflow-y-auto">
-								<table className="w-full text-sm">
-									<thead className="sticky top-0">
-										<tr className={cn("border-b", t.border, t.isDark ? "bg-gray-800" : "bg-white")}>
-											<th className={cn("text-left py-2 px-3 font-medium", t.textSecondary)}>Order ID</th>
-											<th className={cn("text-left py-2 px-3 font-medium", t.textSecondary)}>Customer</th>
-											<th className={cn("text-left py-2 px-3 font-medium", t.textSecondary)}>Status</th>
-											<th className={cn("text-right py-2 px-3 font-medium", t.textSecondary)}>Items</th>
-											<th className={cn("text-right py-2 px-3 font-medium", t.textSecondary)}>Total</th>
-											<th className={cn("text-right py-2 px-3 font-medium", t.textSecondary)}>Date</th>
-										</tr>
-									</thead>
-									<tbody>
-										{report.orders.map((o) => (
-											<tr key={o.orderId} className={cn("border-b last:border-0", t.borderSubtle)}>
-												<td className={cn("py-2.5 px-3 font-mono text-xs", t.textSecondary)}>
-													{o.orderId.slice(0, 8)}...
-												</td>
-												<td className={cn("py-2.5 px-3", t.text)}>{o.customerName}</td>
-												<td className="py-2.5 px-3">
-													<StatusBadge status={o.status} />
-												</td>
-												<td className={cn("text-right py-2.5 px-3", t.text)}>{o.items.length}</td>
-												<td className={cn("text-right py-2.5 px-3 font-medium", t.text)}>
-													{formatCurrency(o.totalPrice)}
-												</td>
-												<td className={cn("text-right py-2.5 px-3", t.textSecondary)}>
-													{formatDate(o.createdAt)}
-												</td>
-											</tr>
-										))}
-									</tbody>
-								</table>
-							</div>
-						</Card>
-					)}
-
-					{/* Empty report */}
-					{report.summary.totalOrders === 0 && (
-						<Card>
-							<EmptyState
-								icon={FileText}
-								title="No orders found"
-								description={`No orders found for ${branchName} between ${formatDate(startDate)} and ${formatDate(endDate)}.`}
-							/>
-						</Card>
-					)}
-				</>
-			)}
-
-			{/* No report generated yet */}
-			{!report && !isLoading && !isFetching && !isError && (
-				<Card>
-					<EmptyState
-						icon={BarChart3}
-						title="Generate a Report"
-						description="Select a date range and click Generate Report to view comprehensive revenue data for this branch."
-					/>
-				</Card>
-			)}
-
-			{/* Email Modal */}
-			<Modal
-				open={showEmailModal}
-				onClose={() => setShowEmailModal(false)}
-				title="Email Report"
-			>
-				<div className="space-y-4">
-					<p className={cn("text-sm", t.textSecondary)}>
-						Send the revenue report for <strong>{branchName}</strong> as a PDF attachment.
+		<div className="space-y-8">
+			<header className="flex flex-wrap items-end justify-between gap-4">
+				<div>
+					<h1 className={cn("text-2xl font-semibold tracking-tight", t.text)}>Reports</h1>
+					<p className={cn("text-sm mt-1 max-w-xl", t.textSecondary)}>
+						See how your shop is doing. Start from a template or build your own from sales, products and WhatsApp quotes, then save it for later or share it with your team.
 					</p>
-					<Input
-						label="Recipient Email"
-						type="email"
-						value={recipientEmail}
-						onChange={(e) => setRecipientEmail(e.target.value)}
-						placeholder="Enter email address"
-					/>
-					<div className="flex justify-end gap-3 pt-2">
-						<Button
-							variant="secondary"
-							onClick={() => setShowEmailModal(false)}
-						>
-							Cancel
-						</Button>
-						<Button
-							icon={Mail}
-							onClick={handleEmailReport}
-							loading={isSendingEmail}
-						>
-							Send Report
-						</Button>
+				</div>
+				<Button icon={Plus} onClick={() => navigate("new")}>New report</Button>
+			</header>
+
+			{/* Saved reports */}
+			<section aria-labelledby="saved-heading" className="space-y-3">
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<div className="flex items-center gap-3">
+						<h2 id="saved-heading" className={cn("text-base font-semibold", t.text)}>Saved reports</h2>
+						{reports.length > 0 && (
+							<div className={cn("inline-flex rounded-lg p-0.5", t.isDark ? "bg-gray-800" : "bg-gray-100")} role="tablist">
+								{([
+									["all", "All"],
+									["mine", "Mine"],
+									["team", "Shared"],
+								] as const).map(([key, label]) => (
+									<button
+										key={key}
+										role="tab"
+										aria-selected={tab === key}
+										onClick={() => setTab(key)}
+										className={cn(
+											"h-7 rounded-md px-3 text-xs font-medium",
+											tab === key ? (t.isDark ? "bg-gray-700 text-white" : "bg-white text-gray-900 shadow-sm") : t.textSecondary,
+										)}
+									>
+										{label}
+									</button>
+								))}
+							</div>
+						)}
 					</div>
+					{reports.length > 5 && (
+						<div className="relative w-full sm:w-64">
+							<Search size={15} className={cn("absolute left-3 top-1/2 -translate-y-1/2", t.textTertiary)} />
+							<input
+								type="search"
+								value={query}
+								onChange={(e) => setQuery(e.target.value)}
+								placeholder="Search reports"
+								aria-label="Search reports"
+								className={cn("w-full h-9 pl-9 pr-3 rounded-lg border text-sm focus:outline-none focus:ring-2 focus:ring-amber-400", t.input)}
+							/>
+						</div>
+					)}
+				</div>
+
+				{savedQuery.isLoading ? (
+					<div className={cn("rounded-2xl border h-32 animate-pulse", card)} />
+				) : reports.length === 0 ? (
+					<div className={cn("rounded-2xl border border-dashed px-6 py-8 text-center", t.isDark ? "border-gray-700" : "border-gray-300")}>
+						<FileText size={28} className={cn("mx-auto", t.textTertiary)} />
+						<p className={cn("mt-2 text-sm font-medium", t.text)}>No saved reports yet</p>
+						<p className={cn("mt-1 text-sm", t.textSecondary)}>Open a template below, adjust it, and press Save to keep it here.</p>
+					</div>
+				) : visible.length === 0 ? (
+					<p className={cn("text-sm py-6 text-center", t.textSecondary)}>No reports match.</p>
+				) : (
+					<ul className={cn("rounded-2xl border divide-y overflow-hidden", card, t.isDark ? "divide-gray-700" : "divide-gray-100")}>
+						{visible.map((r) => (
+							<li key={r.id} className={cn("group flex items-center gap-3 px-4 py-3", t.isDark ? "hover:bg-gray-700/40" : "hover:bg-gray-50")}>
+								<button onClick={() => navigate(r.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+									<span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", t.isDark ? "bg-gray-700 text-amber-300" : "bg-amber-50 text-amber-700")}>
+										<FileText size={17} />
+									</span>
+									<span className="min-w-0">
+										<span className={cn("flex items-center gap-1.5 text-sm font-medium", t.text)}>
+											<span className="truncate">{r.name}</span>
+											{r.isPinned && <Pin size={12} className="shrink-0 text-amber-500" />}
+										</span>
+										<span className={cn("block text-xs truncate", t.textSecondary)}>
+											{SOURCE_LABELS[r.config.dataset] ?? "Report"} · {presetLabel(r.config.dateRange)}
+											{r.description ? ` · ${r.description}` : ""}
+										</span>
+									</span>
+								</button>
+								<span className={cn("hidden md:flex items-center gap-1.5 text-xs w-44 shrink-0", t.textSecondary)}>
+									{r.visibility === "team" ? <Users size={13} /> : <Lock size={13} />}
+									<span className="truncate">
+										{r.visibility === "team" ? (r.isOwner ? "Shared by you" : `Shared by ${r.createdByName ?? "a teammate"}`) : "Only you"}
+									</span>
+								</span>
+								<span className={cn("hidden sm:block text-xs w-28 shrink-0 text-right", t.textTertiary)}>
+									{formatDistanceToNowStrict(new Date(r.lastRunAt ?? r.updatedAt), { addSuffix: true })}
+								</span>
+								<span className="flex items-center gap-0.5 shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+									{canManage(r) && (
+										<>
+											<button
+												onClick={() => pinMutation.mutate(r)}
+												className={cn("p-2 rounded-lg", t.isDark ? "hover:bg-gray-700" : "hover:bg-gray-100")}
+												aria-label={r.isPinned ? `Unpin ${r.name}` : `Pin ${r.name}`}
+												title={r.isPinned ? "Unpin" : "Pin to the top"}
+											>
+												{r.isPinned ? <PinSlash size={15} /> : <Pin size={15} />}
+											</button>
+											<button
+												onClick={() => setToDelete(r)}
+												className={cn("p-2 rounded-lg text-rose-500", t.isDark ? "hover:bg-gray-700" : "hover:bg-rose-50")}
+												aria-label={`Delete ${r.name}`}
+												title="Delete"
+											>
+												<Trash2 size={15} />
+											</button>
+										</>
+									)}
+									<ChevronRight size={16} className={t.textTertiary} />
+								</span>
+							</li>
+						))}
+					</ul>
+				)}
+			</section>
+
+			{/* Templates */}
+			<section aria-labelledby="templates-heading" className="space-y-3">
+				<div>
+					<h2 id="templates-heading" className={cn("text-base font-semibold", t.text)}>Start from a template</h2>
+					<p className={cn("text-sm", t.textSecondary)}>Every template can be changed: add numbers, group differently or filter.</p>
+				</div>
+				<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+					{templates.map((tpl) => {
+						const Icon = TEMPLATE_ICONS[tpl.icon];
+						return (
+							<button
+								key={tpl.key}
+								onClick={() => navigate(`new?template=${tpl.key}`)}
+								className={cn(
+									"group flex items-start gap-3 rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-md",
+									card,
+									t.isDark ? "hover:border-gray-500" : "hover:border-gray-300",
+								)}
+							>
+								<span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", t.isDark ? "bg-gray-700 text-amber-300" : "bg-amber-50 text-amber-700")}>
+									<Icon size={19} />
+								</span>
+								<span className="min-w-0">
+									<span className={cn("block text-sm font-semibold", t.text)}>{tpl.name}</span>
+									<span className={cn("block text-sm mt-0.5", t.textSecondary)}>{tpl.description}</span>
+									<span className={cn("block text-xs mt-2", t.textTertiary)}>
+										{SOURCE_LABELS[tpl.config.dataset]} · {presetLabel(tpl.config.dateRange)}
+									</span>
+								</span>
+							</button>
+						);
+					})}
+				</div>
+			</section>
+
+			<Modal open={!!toDelete} onClose={() => setToDelete(null)} title="Delete this report?" maxWidth="sm">
+				<p className={cn("text-sm", t.textSecondary)}>
+					"{toDelete?.name}" will be removed{toDelete?.visibility === "team" ? " for everyone in your team" : ""}. Your sales data isn't affected.
+				</p>
+				<div className="flex justify-end gap-2 mt-5">
+					<Button variant="secondary" onClick={() => setToDelete(null)}>Keep it</Button>
+					<Button variant="danger" loading={deleteMutation.isPending} onClick={() => toDelete && deleteMutation.mutate(toDelete)}>
+						Delete
+					</Button>
 				</div>
 			</Modal>
 		</div>
 	);
 }
 
-// ─── Helper Components ──────────────────────────────────────────────
-
-function SummaryCard({
-	label,
-	value,
-	highlight,
-	t,
-}: {
-	label: string;
-	value: string;
-	highlight?: "green" | "amber";
-	t: ReturnType<typeof useThemeClasses>;
-}) {
-	const valueColor = highlight === "green"
-		? "text-green-500"
-		: highlight === "amber"
-			? "text-amber-500"
-			: t.text;
-
+/** /app/reports → the library; /app/reports/new and /app/reports/:id → the builder */
+export default function ReportsPage() {
 	return (
-		<Card>
-			<p className={cn("text-xs font-medium mb-1", t.textSecondary)}>{label}</p>
-			<p className={cn("text-xl font-bold", valueColor)}>{value}</p>
-		</Card>
+		<Routes>
+			<Route index element={<ReportsLibrary />} />
+			<Route path=":reportId" element={<ReportBuilder />} />
+		</Routes>
 	);
-}
-
-// ─── Formatters ─────────────────────────────────────────────────────
-
-function formatCurrency(amount: number): string {
-	return amount.toLocaleString("en-US", {
-		style: "currency",
-		currency: "USD",
-		minimumFractionDigits: 2,
-	});
-}
-
-function formatDate(dateStr: string): string {
-	const date = new Date(dateStr);
-	if (isNaN(date.getTime())) return dateStr;
-	return date.toLocaleDateString("en-US", {
-		year: "numeric",
-		month: "short",
-		day: "numeric",
-	});
 }
