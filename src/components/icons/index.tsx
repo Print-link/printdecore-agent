@@ -165,6 +165,7 @@ export const CalendarDays = createIcon('solar:calendar-mark-bold-duotone', 'Cale
 export const Layers = createIcon('solar:layers-bold-duotone', 'Layers', 'solar:layers-linear');
 export const CreditCard = createIcon('solar:card-bold-duotone', 'CreditCard', 'solar:card-linear');
 export const Receipt = createIcon('solar:bill-list-bold-duotone', 'Receipt', 'solar:bill-list-linear');
+export const Wallet = createIcon('solar:wallet-bold-duotone', 'Wallet', 'solar:wallet-linear');
 export const Crown = createIcon('solar:crown-bold-duotone', 'Crown', 'solar:crown-linear');
 export const Rocket = createIcon('solar:rocket-bold-duotone', 'Rocket', 'solar:rocket-linear');
 export const Diamond = createIcon('solar:diamond-bold-duotone', 'Diamond', 'solar:diamond-linear');

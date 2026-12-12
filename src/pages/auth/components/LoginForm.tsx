@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import { useTheme } from "../../../contexts/ThemeContext";
-import { Eye, EyeOff, AlertCircle } from "../../../components/icons";
+import { Eye, EyeOff, AlertCircle, Mail, Lock } from "../../../components/icons";
 import type { UserRole } from "../../../types";
 
 interface LoginFormProps {
@@ -23,8 +23,8 @@ interface LoginFormProps {
 }
 
 const ROLE_OPTIONS: { value: UserRole; label: string }[] = [
-  { value: "manager", label: "Manager" },
-  { value: "clerk", label: "Clerk" },
+  { value: "manager", label: "Shop owner" },
+  { value: "clerk", label: "Staff" },
 ];
 
 export default function LoginForm({
@@ -51,15 +51,15 @@ export default function LoginForm({
   };
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form onSubmit={onSubmit} className="space-y-5">
       <div>
         <span id="login-role-label" className={labelClass}>
-          I am a
+          Sign in as
         </span>
         <div
           role="radiogroup"
           aria-labelledby="login-role-label"
-          className={`grid grid-cols-2 gap-1 p-1 rounded-md ${
+          className={`grid grid-cols-2 gap-1 p-1 rounded-xl ${
             theme === "dark" ? "bg-gray-700" : "bg-gray-100"
           }`}
         >
@@ -72,7 +72,7 @@ export default function LoginForm({
                 role="radio"
                 aria-checked={selected}
                 onClick={() => setUserRole(option.value)}
-                className={`py-2 rounded text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                className={`h-10 rounded-lg text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                   selected
                     ? theme === "dark"
                       ? "bg-gray-900 text-white shadow-sm"
@@ -93,6 +93,8 @@ export default function LoginForm({
         <label htmlFor="login-email" className={labelClass}>
           Email
         </label>
+        <div className="relative">
+        <Mail size={18} className={`pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 ${theme === "dark" ? "text-gray-500" : "text-gray-400"}`} />
         <input
           id="login-email"
           name="email"
@@ -104,8 +106,9 @@ export default function LoginForm({
           placeholder="you@example.com"
           required
           aria-invalid={!!error}
-          className={inputClass}
+          className={`${inputClass} pl-11`}
         />
+        </div>
       </div>
 
       <div>
@@ -125,6 +128,7 @@ export default function LoginForm({
           </Link>
         </div>
         <div className="relative">
+          <Lock size={18} className={`pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 ${theme === "dark" ? "text-gray-500" : "text-gray-400"}`} />
           <input
             id="login-password"
             name="password"
@@ -138,13 +142,13 @@ export default function LoginForm({
             placeholder="Enter your password"
             required
             aria-invalid={!!error}
-            className={`${inputClass} pr-10`}
+            className={`${inputClass} pl-11 pr-11`}
           />
           <button
             type="button"
             onClick={() => setShowPassword(!showPassword)}
             aria-label={showPassword ? "Hide password" : "Show password"}
-            className={`absolute right-3 top-1/2 -translate-y-1/2 ${
+            className={`absolute right-4 top-1/2 -translate-y-1/2 ${
               theme === "dark" ? "text-gray-400" : "text-gray-500"
             }`}
           >
@@ -159,7 +163,7 @@ export default function LoginForm({
       {error && (
         <div
           role="alert"
-          className={`flex items-start gap-2 rounded-md px-3 py-2.5 text-sm ${
+          className={`flex items-start gap-2 rounded-xl px-3.5 py-3 text-sm ${
             theme === "dark"
               ? "bg-red-900/30 text-red-300 border border-red-800"
               : "bg-red-50 text-red-700 border border-red-200"
@@ -173,7 +177,7 @@ export default function LoginForm({
       <button
         type="submit"
         disabled={isSubmitting}
-        className={`w-full flex items-center justify-center gap-2 py-3 px-4 rounded-md font-semibold text-sm transition-all ${
+        className={`w-full h-12 flex items-center justify-center gap-2 px-4 rounded-xl font-semibold text-[0.9375rem] transition-colors shadow-[0_1px_0_rgba(0,0,0,0.06)] ${
           isSubmitting
             ? "bg-amber-300 cursor-not-allowed"
             : "bg-amber-400 hover:bg-amber-500 active:bg-amber-600"
@@ -182,7 +186,7 @@ export default function LoginForm({
         {isLoading && (
           <span className="w-4 h-4 border-2 border-gray-900 border-t-transparent rounded-full animate-spin" />
         )}
-        {isLoading ? "Logging in..." : "Log In"}
+        {isLoading ? "Signing in…" : "Sign in"}
       </button>
     </form>
   );

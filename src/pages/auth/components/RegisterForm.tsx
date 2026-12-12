@@ -53,10 +53,10 @@ export default function RegisterForm({
   const { theme } = useTheme();
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form onSubmit={onSubmit} className="space-y-5">
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className={labelClass}>First Name</label>
+          <label className={labelClass}>First name</label>
           <input
             type="text"
             value={firstName}
@@ -67,7 +67,7 @@ export default function RegisterForm({
           />
         </div>
         <div>
-          <label className={labelClass}>Last Name</label>
+          <label className={labelClass}>Last name</label>
           <input
             type="text"
             value={lastName}
@@ -85,14 +85,14 @@ export default function RegisterForm({
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="Enter your email"
+          placeholder="you@yourshop.com"
           required
           className={inputClass}
         />
       </div>
 
       <div>
-        <label className={labelClass}>Phone Number</label>
+        <label className={labelClass}>Phone number</label>
         <PhoneInput
           phoneCode={phoneCode}
           onPhoneCodeChange={setPhoneCode}
@@ -110,16 +110,17 @@ export default function RegisterForm({
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Choose a password"
             required
-            className={`${inputClass} pr-10`}
+            className={`${inputClass} pr-11`}
           />
           <button
             type="button"
             onClick={() => setShowPassword(!showPassword)}
-            className={`absolute right-3 top-1/2 -translate-y-1/2 ${
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            className={`absolute right-4 top-1/2 -translate-y-1/2 ${
               theme === "dark" ? "text-gray-400" : "text-gray-500"
             }`}
           >
-            {showPassword ? <Eye size={20} /> : <EyeOff size={20} />}
+            {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
           </button>
         </div>
       </div>
@@ -164,13 +165,13 @@ export default function RegisterForm({
       <button
         type="submit"
         disabled={isSubmitting}
-        className={`w-full py-3 px-4 rounded-md font-semibold text-sm transition-all ${
+        className={`w-full h-12 flex items-center justify-center gap-2 px-4 rounded-xl font-semibold text-[0.9375rem] transition-colors shadow-[0_1px_0_rgba(0,0,0,0.06)] ${
           isSubmitting
             ? "bg-amber-300 cursor-not-allowed"
             : "bg-amber-400 hover:bg-amber-500 active:bg-amber-600"
         } text-gray-900`}
       >
-        {registerLoading ? "Sending code..." : "Continue"}
+        {registerLoading ? "Sending code…" : "Continue"}
       </button>
     </form>
   );
