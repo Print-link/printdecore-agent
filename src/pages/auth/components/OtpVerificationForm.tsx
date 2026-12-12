@@ -32,20 +32,8 @@ export default function OtpVerificationForm({
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      <div
-        className={`text-sm p-3 rounded-md ${
-          theme === "dark"
-            ? "bg-gray-700 text-gray-300"
-            : "bg-amber-50 text-gray-600"
-        }`}
-      >
-        We sent a 6-digit code to{" "}
-        <span className="font-semibold">{email}</span>. Enter it below to
-        verify your email.
-      </div>
-
       <div>
-        <label className={labelClass}>Verification Code</label>
+        <label className={labelClass}>Verification code</label>
         <input
           type="text"
           value={otpCode}
@@ -53,22 +41,26 @@ export default function OtpVerificationForm({
             setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))
           }
           placeholder="000000"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          autoFocus
+          aria-label={`Code sent to ${email}`}
           required
           maxLength={6}
-          className={`${inputClass} text-center text-2xl tracking-widest font-mono`}
+          className={`${inputClass} h-12 text-center text-xl tracking-[0.4em] tabular-nums`}
         />
       </div>
 
       <button
         type="submit"
         disabled={isSubmitting || otpCode.length !== 6}
-        className={`w-full py-3 px-4 rounded-md font-semibold text-sm transition-all ${
+        className={`w-full h-10 px-4 rounded-md font-semibold text-sm transition-colors ${
           isSubmitting || otpCode.length !== 6
             ? "bg-amber-300 cursor-not-allowed"
             : "bg-amber-400 hover:bg-amber-500 active:bg-amber-600"
         } text-gray-900`}
       >
-        {registerLoading ? "Verifying..." : "Verify & Create Account"}
+        {registerLoading ? "Verifying…" : "Create account"}
       </button>
 
       <div className="flex items-center justify-between text-sm">
@@ -81,7 +73,7 @@ export default function OtpVerificationForm({
               : "text-gray-500 hover:text-gray-700"
           } transition-colors`}
         >
-          &larr; Back
+          Change details
         </button>
         <button
           type="button"
@@ -92,7 +84,7 @@ export default function OtpVerificationForm({
               ? theme === "dark"
                 ? "text-gray-500 cursor-not-allowed"
                 : "text-gray-400 cursor-not-allowed"
-              : "text-amber-500 hover:text-amber-600"
+              : "text-amber-700 hover:text-amber-800"
           }`}
         >
           {resendCooldown > 0

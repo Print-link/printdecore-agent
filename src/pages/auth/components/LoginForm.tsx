@@ -23,8 +23,8 @@ interface LoginFormProps {
 }
 
 const ROLE_OPTIONS: { value: UserRole; label: string }[] = [
-  { value: "manager", label: "Manager" },
-  { value: "clerk", label: "Clerk" },
+  { value: "manager", label: "Shop owner" },
+  { value: "clerk", label: "Staff" },
 ];
 
 export default function LoginForm({
@@ -51,16 +51,16 @@ export default function LoginForm({
   };
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form onSubmit={onSubmit} className="space-y-5">
       <div>
         <span id="login-role-label" className={labelClass}>
-          I am a
+          Sign in as
         </span>
         <div
           role="radiogroup"
           aria-labelledby="login-role-label"
-          className={`grid grid-cols-2 gap-1 p-1 rounded-md ${
-            theme === "dark" ? "bg-gray-700" : "bg-gray-100"
+          className={`grid grid-cols-2 gap-1 p-1 rounded-md border  ${
+            theme === "dark" ? "bg-gray-950 border-gray-700" : "bg-gray-50 border-gray-200"
           }`}
         >
           {ROLE_OPTIONS.map((option) => {
@@ -72,7 +72,7 @@ export default function LoginForm({
                 role="radio"
                 aria-checked={selected}
                 onClick={() => setUserRole(option.value)}
-                className={`py-2 rounded text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                className={`h-8 rounded text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
                   selected
                     ? theme === "dark"
                       ? "bg-gray-900 text-white shadow-sm"
@@ -101,7 +101,7 @@ export default function LoginForm({
           autoFocus
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@example.com"
+          
           required
           aria-invalid={!!error}
           className={inputClass}
@@ -118,7 +118,7 @@ export default function LoginForm({
             className={`text-sm ${
               theme === "dark"
                 ? "text-amber-400 hover:text-amber-300"
-                : "text-amber-600 hover:text-amber-700"
+                : "text-amber-700 hover:text-amber-800"
             } font-medium transition-colors`}
           >
             Forgot password?
@@ -135,7 +135,7 @@ export default function LoginForm({
             onKeyDown={handlePasswordKey}
             onKeyUp={handlePasswordKey}
             onBlur={() => setCapsLockOn(false)}
-            placeholder="Enter your password"
+            
             required
             aria-invalid={!!error}
             className={`${inputClass} pr-10`}
@@ -148,11 +148,11 @@ export default function LoginForm({
               theme === "dark" ? "text-gray-400" : "text-gray-500"
             }`}
           >
-            {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+            {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
           </button>
         </div>
         {capsLockOn && (
-          <p className="mt-1.5 text-xs text-amber-600">Caps Lock is on</p>
+          <p className="mt-1.5 text-xs text-amber-700">Caps Lock is on</p>
         )}
       </div>
 
@@ -173,7 +173,7 @@ export default function LoginForm({
       <button
         type="submit"
         disabled={isSubmitting}
-        className={`w-full flex items-center justify-center gap-2 py-3 px-4 rounded-md font-semibold text-sm transition-all ${
+        className={`w-full h-10 flex items-center justify-center gap-2 px-4 rounded-md font-semibold text-sm transition-colors ${
           isSubmitting
             ? "bg-amber-300 cursor-not-allowed"
             : "bg-amber-400 hover:bg-amber-500 active:bg-amber-600"
@@ -182,7 +182,7 @@ export default function LoginForm({
         {isLoading && (
           <span className="w-4 h-4 border-2 border-gray-900 border-t-transparent rounded-full animate-spin" />
         )}
-        {isLoading ? "Logging in..." : "Log In"}
+        {isLoading ? "Signing in…" : "Sign in"}
       </button>
     </form>
   );

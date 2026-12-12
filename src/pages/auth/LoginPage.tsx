@@ -6,8 +6,7 @@ import { useTheme } from "../../contexts/ThemeContext";
 import { useToast } from "../../contexts/ToastContext";
 import type { UserRole } from "../../types";
 import { authApi } from "../../services/api/auth";
-import logo from "../../assets/images/LogoArt.png";
-import AuthLeftPanel from "./components/AuthLeftPanel";
+import AuthShell from "./components/AuthShell";
 import LoginForm from "./components/LoginForm";
 import RegisterForm from "./components/RegisterForm";
 import OtpVerificationForm from "./components/OtpVerificationForm";
@@ -167,158 +166,117 @@ export default function LoginPage() {
 
   const isSubmitting = isLoading || registerLoading;
 
-  const inputClass = `w-full px-4 py-2.5 rounded-md border ${
-    theme === "dark"
-      ? "bg-gray-700 border-gray-600 text-gray-100 placeholder-gray-400"
+  const dark = theme === "dark";
+
+  const inputClass = `w-full h-10 px-3 rounded-md border text-sm transition-shadow ${
+    dark
+      ? "bg-gray-950 border-gray-700 text-gray-100 placeholder-gray-500"
       : "bg-white border-gray-300 text-gray-900 placeholder-gray-400"
-  } focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-transparent`;
+  } focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/25`;
 
   const labelClass = `block text-sm font-medium mb-1.5 ${
-    theme === "dark" ? "text-gray-300" : "text-gray-700"
+    dark ? "text-gray-200" : "text-gray-700"
   }`;
 
+  const heading =
+    mode === "login"
+      ? { title: "Sign in", subtitle: "to your Printdecore shop dashboard" }
+      : registerStep === "form"
+        ? { title: "Create your account", subtitle: "Set up your print shop on Printdecore" }
+        : { title: "Verify your email", subtitle: <>Enter the 6-digit code sent to <span className={dark ? "text-gray-200" : "text-gray-900"}>{email}</span></> };
+
+  const switchMode = (next: AuthMode) => {
+    setMode(next);
+    setRegisterStep("form");
+    setOtpCode("");
+    clearError();
+  };
+
+  const linkClass = `font-medium ${dark ? "text-amber-400 hover:text-amber-300" : "text-amber-700 hover:text-amber-800"} hover:underline`;
+
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row">
-      <AuthLeftPanel isRegister={mode === "register"} />
+    <AuthShell
+      scene={mode === "login" ? "sign-in" : registerStep === "form" ? "sign-up" : "verify"}
+      below={
+        mode === "login" ? (
+          <>New to Printdecore?{" "}
+            <button type="button" onClick={() => switchMode("register")} className={linkClass}>Create an account</button>
+          </>
+        ) : (
+          <>Already have an account?{" "}
+            <button type="button" onClick={() => switchMode("login")} className={linkClass}>Sign in</button>
+          </>
+        )
+      }
+    >
+      <h1 className={`text-2xl font-semibold ${dark ? "text-white" : "text-gray-900"}`}>
+        {heading.title}
+      </h1>
+      <p className={`mt-1.5 mb-8 text-sm ${dark ? "text-gray-400" : "text-gray-500"}`}>
+        {heading.subtitle}
+      </p>
 
-      <div
-        className={`w-full lg:w-1/2 flex items-center justify-center px-4 sm:px-8 lg:px-12 py-12 ${
-          theme === "dark" ? "bg-gray-900" : "bg-gray-50"
-        }`}
-      >
-        <div className="w-full max-w-md">
-          {/* Mobile logo */}
-          <div className="flex justify-center mb-6 sm:hidden">
-            <img src={logo} alt="Printdecore Logo" className="h-16 w-auto" />
-          </div>
-          <div
-            className={`rounded-xl p-8 ${
-              theme === "dark"
-                ? "bg-gray-800 border border-gray-700"
-                : "bg-white border border-gray-200 shadow-sm"
-            }`}
-          >
-            <h2
-              className={`text-2xl font-bold mb-1 ${
-                theme === "dark" ? "text-white" : "text-gray-900"
-              }`}
-            >
-              {mode === "login"
-                ? "Sign in to your account"
-                : "Create your account"}
-            </h2>
-            <p
-              className={`text-sm mb-6 ${
-                theme === "dark" ? "text-gray-400" : "text-gray-500"
-              }`}
-            >
-              {mode === "login"
-                ? "Enter your credentials to access your dashboard"
-                : "Register as a print vendor to start receiving orders"}
-            </p>
+      {mode === "login" && (
+        <LoginForm
+          email={email}
+          setEmail={handleEmailChange}
+          password={password}
+          setPassword={handlePasswordChange}
+          showPassword={showPassword}
+          setShowPassword={setShowPassword}
+          userRole={userRole}
+          setUserRole={handleRoleChange}
+          isSubmitting={isSubmitting}
+          isLoading={isLoading}
+          error={loginError}
+          onSubmit={handleLogin}
+          inputClass={inputClass}
+          labelClass={labelClass}
+        />
+      )}
 
-            {mode === "login" && (
-              <LoginForm
-                email={email}
-                setEmail={handleEmailChange}
-                password={password}
-                setPassword={handlePasswordChange}
-                showPassword={showPassword}
-                setShowPassword={setShowPassword}
-                userRole={userRole}
-                setUserRole={handleRoleChange}
-                isSubmitting={isSubmitting}
-                isLoading={isLoading}
-                error={loginError}
-                onSubmit={handleLogin}
-                inputClass={inputClass}
-                labelClass={labelClass}
-              />
-            )}
+      {mode === "register" && registerStep === "form" && (
+        <RegisterForm
+          firstName={firstName}
+          setFirstName={setFirstName}
+          lastName={lastName}
+          setLastName={setLastName}
+          email={email}
+          setEmail={setEmail}
+          phoneCode={phoneCode}
+          setPhoneCode={setPhoneCode}
+          phoneNumber={phoneNumber}
+          setPhoneNumber={setPhoneNumber}
+          password={password}
+          setPassword={setPassword}
+          showPassword={showPassword}
+          setShowPassword={setShowPassword}
+          agreedToTerms={agreedToTerms}
+          setAgreedToTerms={setAgreedToTerms}
+          isSubmitting={isSubmitting}
+          registerLoading={registerLoading}
+          onSubmit={handleSendOtp}
+          inputClass={inputClass}
+          labelClass={labelClass}
+        />
+      )}
 
-            {mode === "register" && registerStep === "form" && (
-              <RegisterForm
-                firstName={firstName}
-                setFirstName={setFirstName}
-                lastName={lastName}
-                setLastName={setLastName}
-                email={email}
-                setEmail={setEmail}
-                phoneCode={phoneCode}
-                setPhoneCode={setPhoneCode}
-                phoneNumber={phoneNumber}
-                setPhoneNumber={setPhoneNumber}
-                password={password}
-                setPassword={setPassword}
-                showPassword={showPassword}
-                setShowPassword={setShowPassword}
-                agreedToTerms={agreedToTerms}
-                setAgreedToTerms={setAgreedToTerms}
-                isSubmitting={isSubmitting}
-                registerLoading={registerLoading}
-                onSubmit={handleSendOtp}
-                inputClass={inputClass}
-                labelClass={labelClass}
-              />
-            )}
+      {mode === "register" && registerStep === "otp" && (
+        <OtpVerificationForm
+          email={email}
+          otpCode={otpCode}
+          setOtpCode={setOtpCode}
+          isSubmitting={isSubmitting}
+          registerLoading={registerLoading}
+          resendCooldown={resendCooldown}
+          onSubmit={handleVerifyAndRegister}
+          onResend={handleResendOtp}
+          onBack={handleBackToForm}
+          inputClass={inputClass}
+          labelClass={labelClass}
+        />
+      )}
 
-            {mode === "register" && registerStep === "otp" && (
-              <OtpVerificationForm
-                email={email}
-                otpCode={otpCode}
-                setOtpCode={setOtpCode}
-                isSubmitting={isSubmitting}
-                registerLoading={registerLoading}
-                resendCooldown={resendCooldown}
-                onSubmit={handleVerifyAndRegister}
-                onResend={handleResendOtp}
-                onBack={handleBackToForm}
-                inputClass={inputClass}
-                labelClass={labelClass}
-              />
-            )}
-          </div>
-
-          {/* Bottom switch link */}
-          <p
-            className={`text-center text-sm mt-6 ${
-              theme === "dark" ? "text-gray-400" : "text-gray-500"
-            }`}
-          >
-            {mode === "login" ? (
-              <>
-                Don't have an account?{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode("register");
-                    setRegisterStep("form");
-                  }}
-                  className="text-amber-500 font-semibold hover:underline"
-                >
-                  Register here
-                </button>
-              </>
-            ) : (
-              <>
-                Already have an account?{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode("login");
-                    setRegisterStep("form");
-                    setOtpCode("");
-                    clearError();
-                  }}
-                  className="text-amber-500 font-semibold hover:underline"
-                >
-                  Log in
-                </button>
-              </>
-            )}
-          </p>
-        </div>
-      </div>
-    </div>
+    </AuthShell>
   );
 }
