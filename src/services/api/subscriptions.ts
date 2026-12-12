@@ -75,12 +75,36 @@ export interface CurrentPlanResponse {
   isTrialing: boolean;
   daysRemaining: number | null;
   founding: FoundingStatus;
+  /** True until a new shop picks its first plan. Missing on older backends. */
+  needsPlan?: boolean;
 }
 
 export interface SubscribeResponse {
   authorizationUrl: string;
   accessCode: string;
   reference: string;
+}
+
+/** Until the backend has the launch plans (migration 101), the founding
+ * status and the new plan fields are missing: treat them as off */
+export const NO_FOUNDING: FoundingStatus = {
+  isFoundingAgent: false,
+  deadline: "",
+  foundingPricesUntil: null,
+  foundingPricesActive: false,
+};
+
+export function withPlanDefaults(plan: Plan): Plan {
+  return {
+    ...plan,
+    tagline: plan.tagline ?? null,
+    includedOrders: plan.includedOrders ?? null,
+    foundingPriceMonthly: plan.foundingPriceMonthly ?? null,
+    foundingPriceYearly: plan.foundingPriceYearly ?? null,
+    foundingCommissionRate: plan.foundingCommissionRate ?? null,
+    isSelfServe: plan.isSelfServe ?? plan.slug !== "enterprise",
+    sortOrder: plan.sortOrder ?? 0,
+  };
 }
 
 // ─── API ────────────────────────────────────────────────────────────────
@@ -93,6 +117,12 @@ export const subscriptionApi = {
 
   getCurrent: async (): Promise<CurrentPlanResponse> => {
     const { data } = await apiClient.get("/subscriptions/current");
+    return data.data;
+  },
+
+  /** A new shop's first plan: Pay as you go starts at once, Basic and Pro as a free trial */
+  choose: async (planSlug: PlanSlug): Promise<Subscription> => {
+    const { data } = await apiClient.post("/subscriptions/choose", { planSlug });
     return data.data;
   },
 

@@ -130,13 +130,13 @@ export default function LoginPage() {
       });
 
       success(
-        "Your account has been created. Logging you in...",
-        "Registration Successful",
+        "Next, choose a plan for your shop.",
+        "Account created",
         3000,
       );
 
       await login({ email, password, role: "manager" });
-      navigate("/");
+      navigate("/choose-plan");
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : "Verification failed";

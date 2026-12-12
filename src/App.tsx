@@ -5,7 +5,7 @@ import {
   Route,
   Navigate,
 } from "react-router-dom";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { SettingsProvider } from "./contexts/SettingsContext";
@@ -17,6 +17,8 @@ import LoginPage from "./pages/auth/LoginPage";
 import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/auth/ResetPasswordPage";
 import SetupPasswordPage from "./pages/auth/SetupPasswordPage";
+import ChoosePlanPage from "./pages/auth/ChoosePlanPage";
+import { subscriptionApi } from "./services/api/subscriptions";
 import AppLayout from "./layouts/AppLayout";
 import { Spinner } from "./components/icons";
 import { queryClient } from "./lib/queryClient";
@@ -35,6 +37,33 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
+  return <PlanGate>{children}</PlanGate>;
+}
+
+/**
+ * A shop owner who hasn't picked a plan goes to the plan page first.
+ * Staff are never held here. If billing can't be reached, let them in.
+ */
+function PlanGate({ children }: { children: React.ReactNode }) {
+  const isManager = useAuthStore((state) => state.user?.role === "manager");
+  const current = useQuery({
+    queryKey: ["billingCurrent"],
+    queryFn: subscriptionApi.getCurrent,
+    enabled: isManager,
+    staleTime: 60_000,
+  });
+  if (isManager && current.isLoading) return <LoadingScreen />;
+  if (isManager && current.data?.needsPlan === true) {
+    return <Navigate to="/choose-plan" replace />;
+  }
+  return <>{children}</>;
+}
+
+function ChoosePlanRoute({ children }: { children: React.ReactNode }) {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const isManager = useAuthStore((state) => state.user?.role === "manager");
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!isManager) return <Navigate to="/app/home" replace />;
   return <>{children}</>;
 }
 
@@ -96,6 +125,16 @@ function App() {
                       <SetupPasswordRoute>
                         <SetupPasswordPage />
                       </SetupPasswordRoute>
+                    }
+                  />
+
+                  {/* A new shop's first plan */}
+                  <Route
+                    path="/choose-plan"
+                    element={
+                      <ChoosePlanRoute>
+                        <ChoosePlanPage />
+                      </ChoosePlanRoute>
                     }
                   />
 
