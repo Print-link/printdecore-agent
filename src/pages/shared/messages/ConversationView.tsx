@@ -58,7 +58,7 @@ export default function ConversationView({ chatId, onBack }: ConversationViewPro
   const chat = chats.find((c) => c.id === chatId);
   const isContactTyping = typingChats.has(chatId);
   const isDirectChat = chat ? !chat.isGroup : !chatId.endsWith("@g.us");
-  const { quotes, loading: quotesLoading, justPaidId, refresh: refreshQuotes } = useChatQuotes(chatId, isDirectChat);
+  const { quotes, ready: quotesReady, loading: quotesLoading, justPaidId, refresh: refreshQuotes } = useChatQuotes(chatId, isDirectChat);
   const chatMessages = useMemo(() => messages.get(chatId) || [], [messages, chatId]);
   const contactPhone = chatId.split("@")[0].split(":")[0];
 
@@ -188,6 +188,7 @@ export default function ConversationView({ chatId, onBack }: ConversationViewPro
         isLoading={isLoadingMessages}
         isGroup={!isDirectChat}
         quotes={quotes}
+        quotesReady={quotesReady}
         failedMedia={failedMedia}
         onLoadMedia={handleLoadMedia}
         reactionPickerMsgId={reactionPickerMsgId}

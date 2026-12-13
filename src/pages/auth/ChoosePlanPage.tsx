@@ -4,7 +4,7 @@
  * The step after signing up. A new shop owner picks Pay as you go, Basic
  * or Pro before the dashboard opens; until they do, signing in brings
  * them back here. Pay as you go starts at once. Basic and Pro start as a
- * free trial of that plan, with no card: three months for founding shops.
+ * free trial of that plan, with no card: two months for founding shops.
  * Enterprise is agreed per shop, so it is a link to talk to us.
  */
 
@@ -124,7 +124,7 @@ export default function ChoosePlanPage() {
 							t.isDark ? "border-amber-500/30 bg-amber-500/10 text-amber-200" : "border-amber-200 bg-amber-50 text-amber-900",
 						)}
 					>
-						As one of our first shops, you get Basic or Pro free for three months, then founding prices for a year.
+						As one of our first shops, you get Basic or Pro free for {founding.freeMonths ?? 2} months, then founding prices for a year.
 					</p>
 				)}
 
@@ -139,7 +139,7 @@ export default function ChoosePlanPage() {
 								key={plan.id}
 								plan={plan}
 								foundingPrices={founding.foundingPricesActive}
-								trialMonths={founding.isFoundingAgent ? 3 : null}
+								trialMonths={founding.isFoundingAgent ? founding.freeMonths ?? 2 : null}
 								recommended={plan.slug === "pro"}
 								onChoose={() => setPending(plan)}
 							/>
@@ -337,7 +337,7 @@ function ConfirmPlanDialog({
 	const [opening, setOpening] = useState(false);
 	const primary = useRef<HTMLButtonElement>(null);
 	const payAsYouGo = plan.slug === "starter";
-	const trialMonths = founding.isFoundingAgent ? 3 : null;
+	const trialMonths = founding.isFoundingAgent ? founding.freeMonths ?? 2 : null;
 
 	useEffect(() => {
 		primary.current?.focus();

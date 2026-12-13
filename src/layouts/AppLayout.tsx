@@ -41,9 +41,8 @@ import { settlementsApi } from "../services/api/settlements";
 import { useWalkthroughStore } from "../stores/walkthroughStore";
 import { WalkthroughTooltip } from "../components/shared/WalkthroughTooltip";
 import { useWhatsAppStore } from "../stores/whatsappStore";
-import { whatsappService } from "../services/whatsappService";
 import type { WhatsAppQuote } from "../services/api/whatsappQuotes";
-import { formatMoney } from "../pages/shared/messages/useChatQuotes";
+import { formatMoney, onQuotePaid, startQuoteSync } from "../pages/shared/messages/useChatQuotes";
 import { usePermissions, PERMISSIONS } from "../hooks/usePermissions";
 import { needsQuote, quoteUrgency, useNow } from "../lib/quoteUrgency";
 
@@ -110,10 +109,12 @@ export default function AppLayout() {
     connect: connectWhatsApp,
   } = useWhatsAppStore();
 
-  // Tell the shop the moment a WhatsApp quote is paid, whichever page they're on
+  // Keep every chat's quotes current, and tell the shop the moment a quote
+  // is paid, whichever page they're on (once per payment, never for a quote
+  // that was already paid)
   useEffect(() => {
-    const onQuote = (quote: WhatsAppQuote, chatId: string) => {
-      if (quote.status !== "paid") return;
+    startQuoteSync();
+    return onQuotePaid((quote: WhatsAppQuote, chatId: string) => {
       const chatName =
         useWhatsAppStore.getState().chats.find((c) => c.id === chatId)?.name || quote.contactName;
       success(
@@ -122,9 +123,7 @@ export default function AppLayout() {
         8000,
       );
       playSound("payment");
-    };
-    whatsappService.on("quote_updated", onQuote);
-    return () => whatsappService.off("quote_updated", onQuote);
+    });
   }, [success, playSound]);
 
   const { isManager, isClerk, hasPermission } = usePermissions();

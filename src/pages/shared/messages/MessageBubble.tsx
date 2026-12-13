@@ -1,8 +1,8 @@
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import {
   Spinner, FileText, Download, Reply, TickSent, TickDelivered,
-  TickRead, AlertCircle, Clock, BarChart3, ShoppingBag, Receipt,
-  ImageIcon, CheckCircle, RefreshCw,
+  TickRead, AlertCircle, Clock, BarChart3, ShoppingBag,
+  ImageIcon, RefreshCw,
 } from "../../../components/icons";
 import type { WhatsAppMessage, MessageStatus } from "../../../types/whatsapp";
 import type { WhatsAppQuote } from "../../../services/api/whatsappQuotes";
@@ -10,9 +10,8 @@ import { useThemeClasses } from "../../../lib/theme";
 import { cn } from "../../../lib/utils";
 import { format } from "date-fns";
 import InlineFilePreview from "./InlineFilePreview";
-import { QuoteStatusPill } from "./QuoteTracker";
+import { QuoteStatus } from "./QuoteTracker";
 import { formatMoney } from "./useChatQuotes";
-import { timeAgo } from "./chatDisplay";
 
 // ─── Status Tick ────────────────────────────────────────────────────────
 
@@ -171,45 +170,6 @@ function PollOrCatalogBody({ message, isFromMe }: { message: WhatsAppMessage; is
     }
   }
 
-  // Try quote
-  if (message.body.startsWith("📋 *QUOTE*")) {
-    const quote = parseQuoteBody(message.body);
-    if (quote) {
-      return (
-        <div className="w-full max-w-[260px]">
-          <div className="flex items-center gap-2 mb-2">
-            <Receipt size={14} className={isFromMe ? "text-gray-700" : "text-amber-500"} />
-            <span className="text-[10px] font-bold uppercase tracking-wider opacity-60">Quote</span>
-          </div>
-          {quote.branch && <p className="text-xs font-semibold mb-1.5">{quote.branch}</p>}
-          <div className={cn(
-            "px-3 py-2 rounded-lg border mb-2",
-            isFromMe ? "bg-white/60 border-amber-300/60" : t.isDark ? "bg-gray-600/40 border-gray-500/40" : "bg-gray-50 border-gray-200",
-          )}>
-            <p className="text-xs opacity-70">{quote.category}</p>
-            {quote.description && <p className="text-xs mt-0.5">{quote.description}</p>}
-            <p className="text-base font-bold mt-1">{quote.total}</p>
-          </div>
-          {quote.validUntil && <p className="text-[10px] opacity-50 mb-1">{quote.validUntil}</p>}
-          {quote.paymentLink && (
-            <a
-              href={quote.paymentLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={cn(
-                "block text-center text-xs font-semibold py-2 rounded-lg transition-colors",
-                isFromMe
-                  ? "bg-gray-900/80 text-white hover:bg-gray-900"
-                  : "bg-amber-400 text-gray-900 hover:bg-amber-500",
-              )}
-            >
-              Pay Now
-            </a>
-          )}
-        </div>
-      );
-    }
-  }
 
   // Try catalog
   if (message.body.startsWith("📋 *")) {
@@ -271,82 +231,110 @@ function FormattedBody({ body }: { body: string }) {
 
 // ─── Quote and payment cards ─────────────────────────────────────────────
 
-/** A quote sent in the chat, with its live status from the quotes list */
-function QuoteCard({ message, quote }: { message: WhatsAppMessage; quote?: WhatsAppQuote }) {
+/** Hairline that separates a card's figures from its footer, in either bubble colour */
+function CardRule({ className }: { className?: string }) {
   const t = useThemeClasses();
+  return <div className={cn("h-px", t.isDark ? "bg-white/10" : "bg-black/[0.08]", className)} />;
+}
+
+/**
+ * A quote sent in the chat: what it's for, the amount, and (from the quotes
+ * list) where it stands. Until the status is known the footer holds its
+ * place, so a paid quote never flashes as unpaid.
+ */
+function QuoteCard({ message, quote, statusReady }: { message: WhatsAppMessage; quote?: WhatsAppQuote; statusReady: boolean }) {
+  const t = useThemeClasses();
+  const [copied, setCopied] = useState(false);
   const parsed = parseQuoteBody(message.body);
   if (!parsed) return <FormattedBody body={message.body} />;
 
-  const status = quote?.status;
-  const paid = status === "paid";
+  const paid = quote?.status === "paid";
+  const open = !quote || ["pending", "viewed", "accepted"].includes(quote.status);
+  const link = quote?.paymentLink || parsed.paymentLink;
+
+  const copyLink = async () => {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      window.open(link, "_blank", "noopener");
+    }
+  };
 
   return (
-    <div className="w-[260px] max-w-full">
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold opacity-70">
-          <Receipt size={13} />
-          Quote{parsed.branch ? ` · ${parsed.branch}` : ""}
-        </span>
-        {status && <QuoteStatusPill status={status} />}
-      </div>
-      <div
-        className={cn(
-          "rounded-xl px-3 py-2.5",
-          t.isDark ? "bg-black/20" : "bg-white/70 ring-1 ring-black/5",
-        )}
-      >
-        <p className="text-xs opacity-70">{parsed.category}</p>
-        {parsed.description && <p className="text-xs mt-0.5 line-clamp-2">{parsed.description}</p>}
-        <p className="text-lg font-bold tabular-nums mt-1">
-          {quote ? formatMoney(quote.amount, quote.currency) : parsed.total}
+    <div className="w-[248px] max-w-full pt-0.5">
+      <p className={cn("text-[11px]", t.isDark ? "text-white/50" : "text-black/45")}>
+        Quote{parsed.branch ? ` from ${parsed.branch}` : ""}
+      </p>
+      <p className="mt-1 text-[14px] font-medium leading-snug">{parsed.category}</p>
+      {parsed.description && (
+        <p className={cn("mt-0.5 line-clamp-2 text-[13px] leading-snug", t.isDark ? "text-white/60" : "text-black/55")}>
+          {parsed.description}
         </p>
-      </div>
-      {paid ? (
-        <p className={cn("mt-2 flex items-center gap-1.5 text-xs font-semibold", t.isDark ? "text-emerald-300" : "text-emerald-700")}>
-          <CheckCircle size={14} />
-          Paid{quote?.paidAt ? ` ${timeAgo(quote.paidAt)}` : ""}
-        </p>
-      ) : (
-        <>
-          {parsed.validUntil && <p className="mt-2 text-[11px] opacity-60">{parsed.validUntil}</p>}
-          {parsed.paymentLink && (
-            <a
-              href={parsed.paymentLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={cn(
-                "mt-2 block rounded-lg py-2 text-center text-xs font-semibold transition-colors",
-                t.isDark ? "bg-white/10 hover:bg-white/15" : "bg-gray-900 text-white hover:bg-gray-800",
-              )}
-            >
-              Open payment page
-            </a>
-          )}
-        </>
       )}
+      <p className="mt-2 text-[22px] font-semibold leading-none tracking-tight tabular-nums">
+        {quote ? formatMoney(quote.amount, quote.currency) : parsed.total}
+      </p>
+      {open && !paid && parsed.validUntil && (
+        <p className={cn("mt-1.5 text-[11px]", t.isDark ? "text-white/45" : "text-black/45")}>{parsed.validUntil.replace(/^Valid until:\s*/i, "Valid until ")}</p>
+      )}
+
+      <CardRule className="mt-3" />
+      <div className="flex min-h-[28px] items-center justify-between gap-3 pt-1.5 text-[12px]">
+        {!statusReady ? (
+          <span aria-label="Checking payment" className={cn("h-2.5 w-24 animate-pulse rounded-sm", t.isDark ? "bg-white/10" : "bg-black/[0.07]")} />
+        ) : quote ? (
+          <QuoteStatus quote={quote} />
+        ) : (
+          <span className={t.isDark ? "text-white/50" : "text-black/45"}>Sent</span>
+        )}
+        {statusReady && open && !paid && link && (
+          <button
+            type="button"
+            onClick={copyLink}
+            className={cn("shrink-0 font-medium underline-offset-2 hover:underline", t.isDark ? "text-amber-300" : "text-amber-800")}
+          >
+            {copied ? "Link copied" : "Copy pay link"}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
 
-/** The automatic "Payment Received" message the shop's WhatsApp sends */
+/** The automatic "Payment received" message the shop's WhatsApp sends: shown as a receipt */
 function PaymentReceivedCard({ body }: { body: string }) {
   const t = useThemeClasses();
-  const amount = body.match(/payment of \*(.+?)\*/i)?.[1];
+  const rawAmount = body.match(/payment of \*(.+?)\*/i)?.[1];
+  // "GHS 180.00" in the message; shown the same way as quote amounts
+  const amountParts = rawAmount?.match(/^([A-Z]{3})\s*([\d,.]+)$/);
+  const amount = amountParts ? formatMoney(Number(amountParts[2].replace(/,/g, "")), amountParts[1]) : rawAmount;
   const item = body.match(/for \*(.+?)\*/i)?.[1];
   const reference = body.match(/Reference:\s*(\S+)/i)?.[1];
+  const muted = t.isDark ? "text-white/50" : "text-black/45";
   return (
-    <div className="w-[260px] max-w-full">
-      <div className="flex items-center gap-2">
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-500 text-white">
-          <CheckCircle size={16} />
-        </span>
-        <div>
-          <p className={cn("text-sm font-semibold", t.isDark ? "text-emerald-300" : "text-emerald-800")}>Payment received</p>
-          {item && <p className="text-xs opacity-70">{item}</p>}
-        </div>
-      </div>
-      {amount && <p className="mt-2 text-lg font-bold tabular-nums">{amount}</p>}
-      {reference && <p className="mt-0.5 text-[11px] opacity-60 font-mono break-all">Ref {reference}</p>}
+    <div className="w-[248px] max-w-full pt-0.5">
+      <p className={cn("flex items-center gap-1 text-[12px] font-medium", t.isDark ? "text-emerald-300" : "text-emerald-700")}>
+        <svg viewBox="0 0 12 12" aria-hidden className="h-3 w-3">
+          <path d="M2.5 6.5l2.25 2.25L9.5 3.75" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        Payment received
+      </p>
+      {amount && <p className="mt-1.5 text-[22px] font-semibold leading-none tracking-tight tabular-nums">{amount}</p>}
+      {item && <p className="mt-1.5 text-[14px] leading-snug">{item}</p>}
+      {reference && (
+        <>
+          <CardRule className="mt-3" />
+          <div className="flex items-baseline justify-between gap-3 pt-1.5 text-[12px]">
+            <span className={muted}>Reference</span>
+            <span className="min-w-0 truncate select-all font-mono text-[11px]" title={reference}>
+              {reference}
+            </span>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -438,6 +426,8 @@ interface MessageBubbleProps {
   message: WhatsAppMessage;
   /** Quote this message sent, if any — gives the card its live status */
   quote?: WhatsAppQuote;
+  /** Whether this chat's quotes are known yet (else quote cards hold their status line) */
+  quotesReady?: boolean;
   /** Show the sender's name (group chats, first message of a run) */
   showSender: boolean;
   /** First / last message in a run from the same person, for spacing and the bubble tail */
@@ -460,7 +450,7 @@ interface MessageBubbleProps {
 // ─── Component ──────────────────────────────────────────────────────────
 
 function MessageBubbleInner({
-  message, quote, showSender, isFirstInGroup, isLastInGroup,
+  message, quote, quotesReady = true, showSender, isFirstInGroup, isLastInGroup,
   showReactionPicker, downloadingFile, loadingMedia, mediaFailed,
   onReply, onReact, onToggleReactionPicker, onSaveFile, onDownloadMedia, onLoadMedia,
 }: MessageBubbleProps) {
@@ -527,7 +517,6 @@ function MessageBubbleInner({
               : t.isDark
                 ? "bg-gray-800 text-gray-100 ring-1 ring-gray-700"
                 : "bg-white text-gray-900 ring-1 ring-black/[0.06] shadow-[0_1px_1px_rgba(0,0,0,0.04)]",
-            isPaymentReceipt && (t.isDark ? "ring-emerald-500/40" : "ring-emerald-300 bg-emerald-50"),
             isLastInGroup && (mine ? "rounded-br-md" : "rounded-bl-md"),
           )}
         >
@@ -606,7 +595,7 @@ function MessageBubbleInner({
           ) : isPaymentReceipt ? (
             <PaymentReceivedCard body={body} />
           ) : isQuote ? (
-            <QuoteCard message={message} quote={quote} />
+            <QuoteCard message={message} quote={quote} statusReady={quotesReady} />
           ) : showBodyText ? (
             <PollOrCatalogBody message={message} isFromMe={mine} />
           ) : null}

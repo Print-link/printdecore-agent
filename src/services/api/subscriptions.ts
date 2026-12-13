@@ -70,6 +70,8 @@ export interface FoundingStatus {
   /** When founding prices stop being offered (ISO) */
   foundingPricesUntil: string | null;
   foundingPricesActive: boolean;
+  /** Months a founding shop's first Basic or Pro trial lasts. Missing on older backends. */
+  freeMonths?: number;
 }
 
 export interface CurrentPlanResponse {
