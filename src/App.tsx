@@ -18,6 +18,7 @@ import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/auth/ResetPasswordPage";
 import SetupPasswordPage from "./pages/auth/SetupPasswordPage";
 import ChoosePlanPage from "./pages/auth/ChoosePlanPage";
+import { PlanRefusedToasts } from "./components/shared/BillingNotices";
 import { subscriptionApi } from "./services/api/subscriptions";
 import AppLayout from "./layouts/AppLayout";
 import { Spinner } from "./components/icons";
@@ -103,6 +104,7 @@ function App() {
       <ThemeProvider>
         <SettingsProvider>
           <ToastProvider>
+            <PlanRefusedToasts />
             <OfflineBanner />
             <ToastContainer />
             <Router>

@@ -22,6 +22,7 @@ import { apiService } from "../../../services/api";
 import { useToast } from "../../../contexts/ToastContext";
 import { usePermissions, PERMISSIONS } from "../../../hooks/usePermissions";
 import { useAuthStore } from "../../../stores/authStore";
+import { usePlanFeature } from "../../../hooks/usePlanFeature";
 import type { ReportConfig, SavedReport } from "../../../types/reports";
 import ReportSettingsPanel from "./ReportSettingsPanel";
 import { KpiGrid, ReportChartCard, ReportTable } from "./ReportResults";
@@ -103,6 +104,9 @@ export default function ReportBuilder() {
 	const { hasPermission, isManager } = usePermissions();
 	const userEmail = useAuthStore((s) => s.user?.email) || "";
 	const canExport = hasPermission(PERMISSIONS.REPORTS_EXPORT);
+	// Downloads and emailed reports come with Pro and up
+	const { allowed: planHasExport } = usePlanFeature("hasAnalyticsExport");
+	const isOwner = useAuthStore((s) => s.user?.role === "manager");
 	const isNew = reportId === "new";
 
 	const catalogQuery = useQuery({ queryKey: ["reportCatalog"], queryFn: apiService.getReportCatalog, staleTime: 10 * 60_000 });
@@ -263,7 +267,17 @@ export default function ReportBuilder() {
 					</Button>
 					{canExport && (
 						<Menu label="Export" icon={Download}>
-							{(close) => (
+							{(close) => !planHasExport ? (
+								<MenuItem
+									icon={Download}
+									label="Exports come with Pro"
+									hint={isOwner ? "See plans in Billing" : "Ask the shop owner to upgrade"}
+									onClick={() => {
+										close();
+										if (isOwner) navigate("/app/settings/billing");
+									}}
+								/>
+							) : (
 								<>
 									<MenuItem
 										icon={Spreadsheet}

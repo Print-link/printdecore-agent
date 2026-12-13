@@ -33,6 +33,7 @@ import {
 } from "../components/icons";
 import { Avatar } from "../components/ui";
 import { ErrorBoundary } from "../components/shared/ErrorBoundary";
+import { BillingBanner } from "../components/shared/BillingNotices";
 import { ScopeSwitcher } from "../components/shared/ScopeSwitcher";
 import { RequireBranch } from "../components/shared/RequireBranch";
 import { useAutoScope, isBranchOnlyPath } from "../hooks/useBranchScope";
@@ -627,6 +628,8 @@ export default function AppLayout() {
             </span>
           </div>
         )}
+
+        <BillingBanner />
 
         {/* Page Content */}
         <main className="flex-1 overflow-y-auto p-4 md:p-6">

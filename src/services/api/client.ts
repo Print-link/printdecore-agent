@@ -35,6 +35,13 @@ apiClient.interceptors.response.use(
       localStorage.removeItem("auth-token");
       window.location.href = "/login";
     }
+    // The shop's plan doesn't allow this: say so once, wherever it happened
+    const code = error.response?.data?.code;
+    if (error.response?.status === 403 && (code === "PLAN_FEATURE_REQUIRED" || code === "PLAN_LIMIT_REACHED")) {
+      window.dispatchEvent(
+        new CustomEvent("plan-refused", { detail: { code, message: error.response.data.message } }),
+      );
+    }
     return Promise.reject(error);
   },
 );

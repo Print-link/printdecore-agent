@@ -54,6 +54,9 @@ export interface Subscription {
   currentPeriodEnd: string | null;
   paystackSubscriptionCode: string | null;
   isFounding: boolean;
+  /** Renewal is off: the plan stays until currentPeriodEnd. Missing on older backends. */
+  cancelAtPeriodEnd?: boolean;
+  pastDueSince?: string | null;
   cancelledAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -77,6 +80,29 @@ export interface CurrentPlanResponse {
   founding: FoundingStatus;
   /** True until a new shop picks its first plan. Missing on older backends. */
   needsPlan?: boolean;
+  /** Past due: when the shop moves to Pay as you go if still unpaid */
+  graceEndsAt?: string | null;
+}
+
+/** What the shop's plan allows, for the owner and staff alike */
+export interface PlanAccess {
+  plan: Plan;
+  status: Subscription["status"];
+  isTrialing: boolean;
+  daysRemaining: number | null;
+  trialEndsAt: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  graceEndsAt: string | null;
+}
+
+export interface PlanPayment {
+  reference: string;
+  amount: number;
+  currency: string;
+  paidAt: string;
+  periodEnd: string | null;
+  planName: string;
 }
 
 export interface SubscribeResponse {
@@ -118,6 +144,22 @@ export const subscriptionApi = {
   getCurrent: async (): Promise<CurrentPlanResponse> => {
     const { data } = await apiClient.get("/subscriptions/current");
     return data.data;
+  },
+
+  getAccess: async (): Promise<PlanAccess> => {
+    const { data } = await apiClient.get("/subscriptions/access");
+    return data.data;
+  },
+
+  getPayments: async (): Promise<PlanPayment[]> => {
+    const { data } = await apiClient.get("/subscriptions/payments");
+    return data.data;
+  },
+
+  /** Turn renewal back on before a cancelled plan ends */
+  resume: async (): Promise<{ message: string }> => {
+    const { data } = await apiClient.post("/subscriptions/resume");
+    return data;
   },
 
   /** A new shop's first plan: Pay as you go starts at once, Basic and Pro as a free trial */

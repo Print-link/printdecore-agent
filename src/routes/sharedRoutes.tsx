@@ -43,6 +43,8 @@ export const sharedRoutes: RouteConfig[] = [
     path: "messages",
     component: MessagesPage,
     permissions: [PERMISSIONS.MESSAGES_VIEW],
+    planFeature: "hasWhatsapp",
+    planFeatureLabel: "The WhatsApp inbox",
   },
   {
     path: "reports/*",

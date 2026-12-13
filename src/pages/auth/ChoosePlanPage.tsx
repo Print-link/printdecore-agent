@@ -60,7 +60,10 @@ export default function ChoosePlanPage() {
 
 	const openDashboard = async () => {
 		// The gate reads this answer, so refresh it before leaving
-		await queryClient.invalidateQueries({ queryKey: ["billingCurrent"] });
+		await Promise.all([
+			queryClient.invalidateQueries({ queryKey: ["billingCurrent"] }),
+			queryClient.invalidateQueries({ queryKey: ["planAccess"] }),
+		]);
 		navigate("/app/home", { replace: true });
 	};
 
