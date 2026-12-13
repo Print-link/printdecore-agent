@@ -19,6 +19,7 @@ import {
 	withPlanDefaults as withDefaults,
 	type CurrentPlanResponse,
 	type Plan,
+	type PlanPayment,
 } from "../../../services/api/subscriptions";
 import { useThemeClasses } from "../../../lib/theme";
 import { cn } from "../../../lib/utils";
@@ -66,10 +67,11 @@ export default function BillingSettings() {
 		if (!params.get("reference") && !params.get("trxref")) return;
 		success("Payment received. Your new plan switches on in a moment.", "Thank you");
 		const timers = [3000, 8000, 15000].map((ms) =>
-			window.setTimeout(
-				() => queryClient.invalidateQueries({ queryKey: ["billingCurrent"] }),
-				ms,
-			),
+			window.setTimeout(() => {
+				queryClient.invalidateQueries({ queryKey: ["billingCurrent"] });
+				queryClient.invalidateQueries({ queryKey: ["planAccess"] });
+				queryClient.invalidateQueries({ queryKey: ["billingPayments"] });
+			}, ms),
 		);
 		const next = new URLSearchParams(params);
 		next.delete("reference");
@@ -89,14 +91,35 @@ export default function BillingSettings() {
 			showError(errorMessage(e, "We couldn't open the payment page. Try again.")),
 	});
 
+	const refreshBilling = () => {
+		queryClient.invalidateQueries({ queryKey: ["billingCurrent"] });
+		queryClient.invalidateQueries({ queryKey: ["planAccess"] });
+		queryClient.invalidateQueries({ queryKey: ["billingPayments"] });
+	};
+
 	const cancel = useMutation({
 		mutationFn: subscriptionApi.cancel,
-		onSuccess: () => {
+		onSuccess: (res) => {
 			setConfirm(null);
-			info("Your plan ends at the close of this billing period. After that you're on Pay as you go.");
-			queryClient.invalidateQueries({ queryKey: ["billingCurrent"] });
+			info(res.message);
+			refreshBilling();
 		},
 		onError: (e: unknown) => showError(errorMessage(e, "We couldn't change your plan. Try again.")),
+	});
+
+	const resume = useMutation({
+		mutationFn: subscriptionApi.resume,
+		onSuccess: (res) => {
+			success(res.message);
+			refreshBilling();
+		},
+		onError: (e: unknown) => showError(errorMessage(e, "We couldn't turn renewal back on. Try again.")),
+	});
+
+	const paymentsQuery = useQuery({
+		queryKey: ["billingPayments"],
+		queryFn: subscriptionApi.getPayments,
+		retry: false,
 	});
 
 	const updateCard = useMutation({
@@ -136,6 +159,8 @@ export default function BillingSettings() {
 						current={current}
 						onUpdateCard={() => updateCard.mutate()}
 						updatingCard={updateCard.isPending}
+						onResume={() => resume.mutate()}
+						resuming={resume.isPending}
 					/>
 				) : null}
 
@@ -165,13 +190,23 @@ export default function BillingSettings() {
 								busy={subscribe.isPending && subscribe.variables?.id === plan.id}
 								onChoose={() => choose(plan)}
 								onPayAsYouGo={() => setConfirm({ kind: "payg" })}
+								onResume={() => resume.mutate()}
 							/>
 						))}
 					</div>
 				)}
 
+				<Payments payments={paymentsQuery.data ?? []} />
+
 				<div className={cn("space-y-1 text-xs leading-relaxed", t.textTertiary)}>
-					<p>Monthly and yearly plans are charged to a card through Paystack.</p>
+					<p>
+						Monthly and yearly plans are charged to a card through Paystack. You get an email three days before
+						each renewal, and a receipt after it.
+					</p>
+					<p>
+						If a payment doesn't go through, your plan keeps working for a few days while you update your card.
+						Cancelling stops renewal; your plan stays until the end of the period you've paid for.
+					</p>
 					<p>
 						Order counts show what a plan is sized for. Your customers can always order, even past the
 						count.
@@ -229,10 +264,14 @@ function CurrentPlanBanner({
 	current,
 	onUpdateCard,
 	updatingCard,
+	onResume,
+	resuming,
 }: {
 	current: CurrentPlanResponse;
 	onUpdateCard: () => void;
 	updatingCard: boolean;
+	onResume: () => void;
+	resuming: boolean;
 }) {
 	const t = useThemeClasses();
 	const { plan, subscription: sub, isTrialing, daysRemaining, founding } = current;
@@ -249,7 +288,21 @@ function CurrentPlanBanner({
 			</>
 		);
 	} else if (sub.status === "past_due") {
-		status = <>Your last payment didn't go through. Update your card to keep {plan.name}.</>;
+		status = current.graceEndsAt ? (
+			<>
+				Your last payment didn't go through. Update your card by <strong className={t.text}>{day(current.graceEndsAt)}</strong>{" "}
+				to keep {plan.name}; after that your shop moves to Pay as you go.
+			</>
+		) : (
+			<>Your last payment didn't go through. Update your card to keep {plan.name}.</>
+		);
+	} else if (sub.status === "active" && sub.cancelAtPeriodEnd && sub.currentPeriodEnd) {
+		status = (
+			<>
+				Renewal is off. {plan.name} is yours until <strong className={t.text}>{day(sub.currentPeriodEnd)}</strong>, then
+				you're on Pay as you go.
+			</>
+		);
 	} else if (sub.status === "active" && sub.currentPeriodEnd) {
 		status = (
 			<>
@@ -289,6 +342,16 @@ function CurrentPlanBanner({
 			{sub.status === "past_due" && (
 				<Button onClick={onUpdateCard} loading={updatingCard}>
 					Update card
+				</Button>
+			)}
+			{sub.status === "active" && sub.cancelAtPeriodEnd && (
+				<Button onClick={onResume} loading={resuming}>
+					Keep {plan.name}
+				</Button>
+			)}
+			{sub.status === "active" && !sub.cancelAtPeriodEnd && sub.billingCycle && (
+				<Button variant="secondary" onClick={onUpdateCard} loading={updatingCard}>
+					Change card
 				</Button>
 			)}
 		</div>
@@ -336,6 +399,7 @@ function PlanCard({
 	busy,
 	onChoose,
 	onPayAsYouGo,
+	onResume,
 }: {
 	plan: Plan;
 	cycle: Cycle;
@@ -343,6 +407,7 @@ function PlanCard({
 	busy: boolean;
 	onChoose: () => void;
 	onPayAsYouGo: () => void;
+	onResume: () => void;
 }) {
 	const t = useThemeClasses();
 	const founding = current.founding.foundingPricesActive;
@@ -397,8 +462,6 @@ function PlanCard({
 		plan.hasCrm && "Customer list",
 		plan.hasAnalyticsExport && "Reports export",
 		plan.hasPrioritySupport && "Priority support",
-		plan.hasApiAccess && "API access",
-		plan.hasWhiteLabel && "White label",
 	].filter(Boolean) as string[];
 
 	// The button
@@ -407,12 +470,13 @@ function PlanCard({
 	else if (isCommissionPlan(plan)) {
 		if (isCurrent && !current.isTrialing) action = { label: "Current plan", disabled: true };
 		else if (current.isTrialing) action = { label: "Your plan after the trial", disabled: true };
-		else if (current.subscription.status === "cancelled")
+		else if (current.subscription.cancelAtPeriodEnd)
 			action = { label: "Starts when your plan ends", disabled: true };
 		else action = { label: "Move to Pay as you go", onClick: onPayAsYouGo };
 	} else if (isCurrent && current.isTrialing) action = { label: "On your free trial", disabled: true };
-	else if (isCurrent && current.subscription.status !== "cancelled")
-		action = { label: "Current plan", disabled: true };
+	else if (isCurrent && current.subscription.cancelAtPeriodEnd)
+		action = { label: `Keep ${plan.name}`, onClick: onResume };
+	else if (isCurrent) action = { label: "Current plan", disabled: true };
 	else action = { label: "Choose plan", onClick: onChoose };
 
 	const buttonClass = cn(
@@ -519,4 +583,40 @@ function Pill({ tone, children }: { tone: "violet" | "green" | "amber"; children
 function errorMessage(e: unknown, fallback: string): string {
 	const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
 	return msg || fallback;
+}
+
+// ─── Receipts ────────────────────────────────────────────────────────
+
+function Payments({ payments }: { payments: PlanPayment[] }) {
+	const t = useThemeClasses();
+	if (payments.length === 0) return null;
+	return (
+		<div>
+			<h3 className={cn("mb-3 text-lg font-semibold", t.text)}>Payments</h3>
+			<div className={cn("overflow-x-auto rounded-xl", t.isDark ? "ring-1 ring-gray-700" : "ring-1 ring-gray-200")}>
+				<table className="w-full text-sm">
+					<thead className={cn("text-left", t.isDark ? "bg-gray-800 text-gray-400" : "bg-gray-50 text-gray-500")}>
+						<tr>
+							<th className="px-4 py-2.5 font-medium">Date</th>
+							<th className="px-4 py-2.5 font-medium">Plan</th>
+							<th className="px-4 py-2.5 font-medium">Covers until</th>
+							<th className="px-4 py-2.5 text-right font-medium">Amount</th>
+							<th className="px-4 py-2.5 font-medium">Reference</th>
+						</tr>
+					</thead>
+					<tbody className={cn("divide-y", t.isDark ? "divide-gray-700" : "divide-gray-100")}>
+						{payments.map((p) => (
+							<tr key={p.reference} className={t.text}>
+								<td className="whitespace-nowrap px-4 py-2.5">{day(p.paidAt)}</td>
+								<td className="px-4 py-2.5">{p.planName}</td>
+								<td className="whitespace-nowrap px-4 py-2.5">{p.periodEnd ? day(p.periodEnd) : "—"}</td>
+								<td className="whitespace-nowrap px-4 py-2.5 text-right font-medium tabular-nums">{ghs(p.amount)}</td>
+								<td className={cn("px-4 py-2.5 font-mono text-xs", t.textTertiary)}>{p.reference}</td>
+							</tr>
+						))}
+					</tbody>
+				</table>
+			</div>
+		</div>
+	);
 }

@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { usePermissions, type PermissionKey } from "../../hooks/usePermissions";
-import { usePlanFeature } from "../../hooks/usePlanFeature";
+import { useCurrentPlan, usePlanFeature } from "../../hooks/usePlanFeature";
+import { useAuthStore } from "../../stores/authStore";
 import { Card, Button } from "../ui";
 import { Crown, Shield } from "../icons";
 import { useThemeClasses } from "../../lib/theme";
@@ -68,6 +69,8 @@ interface PlanGateProps {
  */
 export default function PlanGate({ feature, featureLabel, children }: PlanGateProps) {
   const { allowed, loading } = usePlanFeature(feature);
+  const { plan } = useCurrentPlan();
+  const isManager = useAuthStore((st) => st.user?.role === "manager");
   const navigate = useNavigate();
   const t = useThemeClasses();
 
@@ -77,16 +80,20 @@ export default function PlanGate({ feature, featureLabel, children }: PlanGatePr
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <Card className="max-w-md text-center" padding="lg">
-          <div className={cn("w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-5", t.isDark ? "bg-amber-900/30" : "bg-amber-50")}>
-            <Crown size={32} className="text-amber-400" />
+          <div className={cn("w-14 h-14 rounded-xl flex items-center justify-center mx-auto mb-5", t.isDark ? "bg-amber-900/30" : "bg-amber-50")}>
+            <Crown size={28} className="text-amber-500" />
           </div>
-          <h2 className={cn("text-xl font-bold mb-2", t.text)}>Upgrade to unlock {featureLabel}</h2>
+          <h2 className={cn("text-lg font-semibold mb-2", t.text)}>{featureLabel} isn't on your plan</h2>
           <p className={cn("text-sm mb-6", t.textSecondary)}>
-            This feature is not available on your current plan. Upgrade to access {featureLabel.toLowerCase()} and more powerful tools.
+            {isManager
+              ? `Your plan is ${plan?.name ?? "Pay as you go"}. Choose a plan that includes it to switch it on. Your data stays as it is.`
+              : "Your shop's plan doesn't include this. Ask the shop owner to upgrade."}
           </p>
-          <Button onClick={() => navigate("/app/billing")}>
-            View Plans
-          </Button>
+          {isManager && (
+            <Button onClick={() => navigate("/app/settings/billing")}>
+              See plans
+            </Button>
+          )}
         </Card>
       </div>
     );
