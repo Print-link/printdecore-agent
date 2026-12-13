@@ -16,6 +16,8 @@ interface MessageListProps {
   isLoading: boolean;
   isGroup: boolean;
   quotes: WhatsAppQuote[];
+  /** This chat's quotes are known (from cache or the server) */
+  quotesReady: boolean;
   reactionPickerMsgId: string | null;
   downloadingFile: Set<string>;
   loadingMedia: Set<string>;
@@ -54,7 +56,7 @@ function senderOf(msg: WhatsAppMessage): string {
 }
 
 export default function MessageList({
-  chatId, chatMessages, isLoading, isGroup, quotes, reactionPickerMsgId,
+  chatId, chatMessages, isLoading, isGroup, quotes, quotesReady, reactionPickerMsgId,
   downloadingFile, loadingMedia, failedMedia,
   onReply, onReact, onToggleReactionPicker, onSaveFile, onDownloadMedia, onLoadMedia,
 }: MessageListProps) {
@@ -131,6 +133,7 @@ export default function MessageList({
                       key={msg.id}
                       message={msg}
                       quote={msg.body?.startsWith("📋 *QUOTE*") ? findQuoteForMessage(quotes, msg.id, msg.body) : undefined}
+                      quotesReady={quotesReady}
                       showSender={isGroup && isFirstInGroup}
                       isFirstInGroup={isFirstInGroup}
                       isLastInGroup={isLastInGroup}

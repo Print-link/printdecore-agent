@@ -1,57 +1,29 @@
 import { useEffect, useState } from "react";
-import { Receipt, CheckCircle, ChevronDown, ChevronUp, RefreshCw } from "../../../components/icons";
+import { ChevronDown, ChevronUp } from "../../../components/icons";
 import { useThemeClasses } from "../../../lib/theme";
 import { cn } from "../../../lib/utils";
 import type { WhatsAppQuote } from "../../../services/api/whatsappQuotes";
-import { formatMoney } from "./useChatQuotes";
+import { formatMoney, isOpenQuote } from "./useChatQuotes";
 import { timeAgo } from "./chatDisplay";
+import { describeQuote, useToneClass } from "./quoteStatus";
 
-// ─── Status styles ──────────────────────────────────────────────────────
-
-type Tone = "amber" | "blue" | "violet" | "green" | "gray" | "red";
-
-const QUOTE_STATUS: Record<string, { label: string; tone: Tone }> = {
-  pending: { label: "Awaiting payment", tone: "amber" },
-  viewed: { label: "Viewed", tone: "blue" },
-  accepted: { label: "Accepted", tone: "violet" },
-  paid: { label: "Paid", tone: "green" },
-  expired: { label: "Expired", tone: "gray" },
-  cancelled: { label: "Cancelled", tone: "red" },
-  declined: { label: "Declined", tone: "red" },
-};
-
-const TONE_CLASSES: Record<Tone, { light: string; dark: string; dot: string }> = {
-  amber: { light: "bg-amber-50 text-amber-800 ring-amber-200", dark: "bg-amber-500/10 text-amber-300 ring-amber-500/30", dot: "bg-amber-500" },
-  blue: { light: "bg-sky-50 text-sky-800 ring-sky-200", dark: "bg-sky-500/10 text-sky-300 ring-sky-500/30", dot: "bg-sky-500" },
-  violet: { light: "bg-violet-50 text-violet-800 ring-violet-200", dark: "bg-violet-500/10 text-violet-300 ring-violet-500/30", dot: "bg-violet-500" },
-  green: { light: "bg-emerald-50 text-emerald-800 ring-emerald-200", dark: "bg-emerald-500/10 text-emerald-300 ring-emerald-500/30", dot: "bg-emerald-500" },
-  gray: { light: "bg-gray-100 text-gray-600 ring-gray-200", dark: "bg-gray-700 text-gray-300 ring-gray-600", dot: "bg-gray-400" },
-  red: { light: "bg-rose-50 text-rose-700 ring-rose-200", dark: "bg-rose-500/10 text-rose-300 ring-rose-500/30", dot: "bg-rose-500" },
-};
-
-export function QuoteStatusPill({ status, className }: { status: string; className?: string }) {
-  const t = useThemeClasses();
-  const cfg = QUOTE_STATUS[status] || QUOTE_STATUS.pending;
-  const tone = TONE_CLASSES[cfg.tone];
+/** A quote's status as one line of coloured text; paid gets a small tick */
+export function QuoteStatus({ quote, className }: { quote: WhatsAppQuote; className?: string }) {
+  const toneClass = useToneClass();
+  const { text, tone } = describeQuote(quote);
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset whitespace-nowrap",
-        t.isDark ? tone.dark : tone.light,
-        className,
+    <span className={cn("inline-flex items-center gap-1 whitespace-nowrap", toneClass(tone), className)}>
+      {tone === "paid" && (
+        <svg viewBox="0 0 12 12" aria-hidden className="h-3 w-3 shrink-0">
+          <path d="M2.5 6.5l2.25 2.25L9.5 3.75" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       )}
-    >
-      <span className={cn("h-1.5 w-1.5 rounded-full", tone.dot)} />
-      {cfg.label}
+      {text}
     </span>
   );
 }
 
-function ago(date?: string): string {
-  return date ? timeAgo(date) : "";
-}
-
-// ─── Component ──────────────────────────────────────────────────────────
+// ─── Strip under the chat header ────────────────────────────────────────
 
 interface QuoteTrackerProps {
   quotes: WhatsAppQuote[];
@@ -61,138 +33,98 @@ interface QuoteTrackerProps {
 }
 
 /**
- * A strip under the chat header that always shows where this customer's
- * quotes stand. It turns green the moment a quote is paid.
+ * One quiet line under the chat header: the latest quote and where it
+ * stands, and what this customer has paid. Opens into the full list.
  */
 export default function QuoteTracker({ quotes, loading, justPaidId, onRefresh }: QuoteTrackerProps) {
   const t = useThemeClasses();
+  const toneClass = useToneClass();
   const [expanded, setExpanded] = useState(false);
 
-  // Collapse when switching chats (the list changes completely)
-  const firstId = quotes[quotes.length - 1]?.id;
-  useEffect(() => setExpanded(false), [firstId]);
+  // Close the list when switching chats
+  const oldestId = quotes[quotes.length - 1]?.id;
+  useEffect(() => setExpanded(false), [oldestId]);
 
   if (quotes.length === 0) return null;
 
-  const latest = quotes[0];
-  const open = quotes.filter((q) => ["pending", "viewed", "accepted"].includes(q.status));
-  const paid = quotes.filter((q) => q.status === "paid");
-  const collected = paid.reduce((sum, q) => sum + Number(q.amount), 0);
   const justPaid = justPaidId ? quotes.find((q) => q.id === justPaidId) : undefined;
+  const latest = justPaid ?? quotes[0];
+  const paid = quotes.filter((q) => q.status === "paid");
+  const open = quotes.filter(isOpenQuote);
+  const currency = quotes[0].currency;
+  const collected = paid.reduce((sum, q) => sum + Number(q.amount), 0);
+  const outstanding = open.reduce((sum, q) => sum + Number(q.amount), 0);
 
   return (
     <div
       className={cn(
-        "border-b transition-colors duration-500",
+        "relative border-b transition-colors duration-700",
         t.border,
-        justPaid
-          ? t.isDark ? "bg-emerald-500/10" : "bg-emerald-50"
-          : t.isDark ? "bg-gray-800" : "bg-white",
+        justPaid ? (t.isDark ? "bg-emerald-950/40" : "bg-emerald-50/70") : t.isDark ? "bg-gray-900" : "bg-white",
       )}
     >
+      {justPaid && <span aria-hidden className="absolute inset-y-0 left-0 w-[3px] bg-emerald-600" />}
+
       <button
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="w-full flex items-center gap-3 px-4 md:px-6 py-2.5 text-left"
+        className="flex w-full items-center gap-4 px-4 py-2.5 text-left text-[13px] md:px-6"
       >
-        {justPaid ? (
-          <>
-            <span className="relative flex h-7 w-7 items-center justify-center rounded-full bg-emerald-500 text-white shrink-0">
-              <span className="absolute inset-0 rounded-full bg-emerald-500 animate-ping opacity-40" />
-              <CheckCircle size={16} className="relative" />
+        <span className="flex min-w-0 flex-1 items-baseline gap-3">
+          <span className={cn("truncate font-medium", t.text)}>{latest.category}</span>
+          <span className={cn("shrink-0 tabular-nums", t.text)}>{formatMoney(latest.amount, latest.currency)}</span>
+          {justPaid ? (
+            <span className={cn("shrink-0 font-medium", toneClass("paid"))} role="status">
+              Paid just now
             </span>
-            <span className="min-w-0 flex-1">
-              <span className={cn("block text-sm font-semibold", t.isDark ? "text-emerald-300" : "text-emerald-800")}>
-                Payment received · {formatMoney(justPaid.amount, justPaid.currency)}
-              </span>
-              <span className={cn("block text-xs truncate", t.isDark ? "text-emerald-300/80" : "text-emerald-700")}>
-                {justPaid.category} was paid just now
-              </span>
-            </span>
-          </>
-        ) : (
-          <>
-            <span
-              className={cn(
-                "flex h-7 w-7 items-center justify-center rounded-full shrink-0",
-                t.isDark ? "bg-gray-700 text-amber-300" : "bg-amber-50 text-amber-600",
-              )}
-            >
-              <Receipt size={14} />
-            </span>
-            <span className="min-w-0 flex-1 flex items-center gap-2">
-              <span className={cn("text-sm font-medium truncate", t.text)}>{latest.category}</span>
-              <span className={cn("text-sm tabular-nums shrink-0", t.textSecondary)}>
-                {formatMoney(latest.amount, latest.currency)}
-              </span>
-              <QuoteStatusPill status={latest.status} className="shrink-0" />
-            </span>
-          </>
-        )}
-
-        <span className="hidden sm:flex items-center gap-3 shrink-0 text-xs">
-          {open.length > 0 && (
-            <span className={t.textSecondary}>
-              {open.length} open
-            </span>
-          )}
-          {collected > 0 && (
-            <span className={cn("font-medium tabular-nums", t.isDark ? "text-emerald-300" : "text-emerald-700")}>
-              {formatMoney(collected, paid[0]?.currency)} collected
-            </span>
+          ) : (
+            <QuoteStatus quote={latest} className="shrink-0" />
           )}
         </span>
-        <span className={cn("flex items-center gap-1 text-xs shrink-0", t.textSecondary)}>
+
+        <span className={cn("hidden shrink-0 items-baseline gap-4 tabular-nums sm:flex", t.textSecondary)}>
+          {outstanding > 0 && <span>{formatMoney(outstanding, currency)} due</span>}
+          {collected > 0 && <span className={toneClass("paid")}>{formatMoney(collected, currency)} paid</span>}
+        </span>
+        <span className={cn("flex shrink-0 items-center gap-1", t.textSecondary)}>
           <span className="hidden md:inline">{quotes.length === 1 ? "1 quote" : `${quotes.length} quotes`}</span>
           {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </span>
       </button>
 
       {expanded && (
-        <div className="px-4 md:px-6 pb-3">
-          <ul className={cn("rounded-xl border divide-y overflow-hidden", t.border, t.isDark ? "divide-gray-700 bg-gray-800" : "divide-gray-100 bg-white")}>
-            {quotes.map((quote) => (
-              <li
-                key={quote.id}
-                className={cn(
-                  "flex items-center gap-3 px-3 py-2.5 transition-colors duration-700",
-                  quote.id === justPaidId && (t.isDark ? "bg-emerald-500/10" : "bg-emerald-50"),
-                )}
-              >
-                <div className="min-w-0 flex-1">
-                  <p className={cn("text-sm font-medium truncate", t.text)}>{quote.category}</p>
-                  <p className={cn("text-xs truncate", t.textSecondary)}>
-                    {quote.status === "paid" && quote.paidAt
-                      ? `Paid ${ago(quote.paidAt)}`
-                      : quote.status === "viewed" && quote.viewedAt
-                        ? `Opened ${ago(quote.viewedAt)}`
-                        : `Sent ${ago(quote.createdAt)}`}
-                    {quote.description ? ` · ${quote.description}` : ""}
-                  </p>
-                </div>
-                <QuoteStatusPill status={quote.status} />
-                <span
-                  className={cn(
-                    "w-24 text-right text-sm font-semibold tabular-nums shrink-0",
-                    quote.status === "paid" ? (t.isDark ? "text-emerald-300" : "text-emerald-700") : t.text,
-                  )}
-                >
-                  {formatMoney(quote.amount, quote.currency)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <div className={cn("flex items-center justify-between pt-2 text-xs", t.textSecondary)}>
-            <span>
-              {collected > 0 ? `${formatMoney(collected, paid[0]?.currency)} collected from ${paid.length} paid` : "Nothing paid yet"}
+        <div className="px-4 pb-3 md:px-6">
+          <table className="w-full text-[13px]">
+            <tbody className={cn("divide-y", t.isDark ? "divide-gray-800" : "divide-gray-100")}>
+              {quotes.map((q) => (
+                <tr key={q.id} className={cn(q.id === justPaidId && (t.isDark ? "bg-emerald-950/40" : "bg-emerald-50"))}>
+                  <td className="py-2 pr-4 align-top">
+                    <span className={cn("block font-medium", t.text)}>{q.category}</span>
+                    <span className={cn("block text-xs", t.textTertiary)}>
+                      Sent {timeAgo(q.createdAt)}
+                      {q.description ? `, ${q.description}` : ""}
+                    </span>
+                  </td>
+                  <td className="py-2 pr-4 align-top">
+                    <QuoteStatus quote={q} />
+                  </td>
+                  <td className={cn("w-28 py-2 text-right align-top font-medium tabular-nums", t.text)}>
+                    {formatMoney(q.amount, q.currency)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className={cn("mt-2 flex items-center justify-between border-t pt-2 text-xs", t.border, t.textSecondary)}>
+            <span className="tabular-nums">
+              {formatMoney(collected, currency)} paid of {formatMoney(collected + outstanding, currency)} quoted
             </span>
             <button
               onClick={onRefresh}
               disabled={loading}
-              className={cn("inline-flex items-center gap-1 rounded-md px-2 py-1", t.isDark ? "hover:bg-gray-700" : "hover:bg-gray-100")}
+              className={cn("rounded px-1.5 py-0.5 font-medium hover:underline disabled:opacity-60", t.text)}
             >
-              <RefreshCw size={12} className={cn(loading && "animate-spin")} />
-              Refresh
+              {loading ? "Checking…" : "Check again"}
             </button>
           </div>
         </div>

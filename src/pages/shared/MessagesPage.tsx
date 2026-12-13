@@ -7,8 +7,7 @@ import { cn, formatCount } from '../../lib/utils';
 import ConversationView from './messages/ConversationView';
 import { ChatListSkeleton, SyncingBanner } from './messages/skeletons';
 import { chatListTime, plainPreview } from './messages/chatDisplay';
-import { formatMoney } from './messages/useChatQuotes';
-import { whatsappService } from '../../services/whatsappService';
+import { formatMoney, onQuotePaid, prefetchChatQuotes } from './messages/useChatQuotes';
 import type { WhatsAppQuote } from '../../services/api/whatsappQuotes';
 
 type ChatFilter = 'all' | 'unread' | 'archived';
@@ -36,12 +35,9 @@ export default function MessagesPage() {
 	const [recentPayments, setRecentPayments] = useState<Record<string, string>>({});
 
 	useEffect(() => {
-		const onQuote = (quote: WhatsAppQuote, chatId: string) => {
-			if (quote.status !== 'paid') return;
+		return onQuotePaid((quote: WhatsAppQuote, chatId: string) => {
 			setRecentPayments((prev) => ({ ...prev, [chatId]: formatMoney(quote.amount, quote.currency) }));
-		};
-		whatsappService.on('quote_updated', onQuote);
-		return () => whatsappService.off('quote_updated', onQuote);
+		});
 	}, []);
 	const [contextMenu, setContextMenu] = useState<{ chatId: string; x: number; y: number } | null>(null);
 
@@ -185,7 +181,10 @@ export default function MessagesPage() {
 								return (
 									<li key={chat.id}>
 										<button
+											onMouseEnter={() => !chat.isGroup && prefetchChatQuotes(chat.id)}
+											onFocus={() => !chat.isGroup && prefetchChatQuotes(chat.id)}
 											onClick={() => {
+												prefetchChatQuotes(chat.id);
 												setSelectedChat(chat.id);
 												setRecentPayments((prev) => {
 													if (!prev[chat.id]) return prev;
