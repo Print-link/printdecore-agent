@@ -6,6 +6,7 @@ import { useThemeClasses } from '../../../lib/theme';
 import { cn } from '../../../lib/utils';
 import { whatsappQuoteApi, type CreateQuoteParams } from '../../../services/api/whatsappQuotes';
 import { useBranchStore } from '../../../stores/branchStore';
+import { useAuthStore } from '../../../stores/authStore';
 import { apiClient } from '../../../services/api/client';
 
 interface SendQuoteModalProps {
@@ -43,6 +44,9 @@ export default function SendQuoteModal({
 }: SendQuoteModalProps) {
 	const t = useThemeClasses();
 	const { selectedBranch } = useBranchStore();
+	const { user } = useAuthStore();
+	// Staff work in their own branch; owners in the one they picked
+	const branchId = selectedBranch?.id ?? (user?.role === 'clerk' ? user.branch_id : undefined);
 
 	// Check if manager is eligible for cash quotes
 	const { data: cashCheck } = useQuery({
@@ -103,7 +107,7 @@ export default function SendQuoteModal({
 				category: resolvedCategory,
 				description: description.trim() || undefined,
 				amount: Number(amount),
-				branchId: selectedBranch?.id,
+				branchId,
 				paymentType,
 			};
 
@@ -129,7 +133,7 @@ export default function SendQuoteModal({
 		businessPhoneNumber,
 		contactPhone,
 		contactName,
-		selectedBranch,
+		branchId,
 		onQuoteSent,
 		resetForm,
 		onClose,
