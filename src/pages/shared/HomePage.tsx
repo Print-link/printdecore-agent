@@ -8,6 +8,7 @@ import { useWhatsAppStore } from "../../stores/whatsappStore";
 import { usePermissions, PERMISSIONS } from "../../hooks/usePermissions";
 import { useMyBranches, useSwitchBranch } from "../../hooks/useBranchScope";
 import { getVendorHome, type HomePeriod, type VendorHome, type Compared, type PipelineStage } from "../../services/api/vendorHome";
+import { JobOffersPanel } from "../../components/shared/job-offers";
 import { StatusBadge } from "../../components/ui";
 import {
   ArrowRight,
@@ -137,6 +138,8 @@ export default function HomePage() {
       ) : (
         <>
           {isManager && data.setup && !data.setup.live && <SetupBanner setup={data.setup} />}
+
+          <JobOffersPanel showTaken={false} />
 
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
             <Attention
@@ -356,12 +359,12 @@ function Attention({
   const a = data.attention;
   // Most urgent first; only what has something in it
   const rows: { key: string; tone: Tone; icon: typeof Clock; title: string; detail: string; count: number; go: () => void }[] = [
-    { key: "late", tone: "critical" as Tone, icon: AlertTriangle, count: a.overdue, title: `${plural(a.overdue, "order")} overdue`, detail: "Past the time you promised — finish or update the customer", go: () => open("?filter=due:overdue") },
-    { key: "start", tone: "action" as Tone, icon: Printer, count: a.toStart, title: `${plural(a.toStart, "paid order")} to start`, detail: "The customer has paid — review and begin", go: () => open("?filter=stage:paid") },
-    { key: "quote", tone: "action" as Tone, icon: FileText, count: a.toQuote, title: `${plural(a.toQuote, "request")} to price`, detail: "Customers are waiting for your quote", go: () => open("?filter=stage:new") },
-    { key: "due", tone: "action" as Tone, icon: Clock, count: a.dueToday, title: `${plural(a.dueToday, "order")} due today`, detail: "Promised for today", go: () => open("?filter=due:today") },
+    { key: "late", tone: "critical" as Tone, icon: AlertTriangle, count: a.overdue, title: `${plural(a.overdue, "order")} overdue`, detail: "Past the estimated ready time. Complete the order or update the customer.", go: () => open("?filter=due:overdue") },
+    { key: "start", tone: "action" as Tone, icon: Printer, count: a.toStart, title: `${plural(a.toStart, "order")} ready to start`, detail: "Payment received", go: () => open("?filter=stage:paid") },
+    { key: "quote", tone: "action" as Tone, icon: FileText, count: a.toQuote, title: `${plural(a.toQuote, "order")} awaiting your quote`, detail: "Submit a quote to proceed", go: () => open("?filter=stage:new") },
+    { key: "due", tone: "action" as Tone, icon: Clock, count: a.dueToday, title: `${plural(a.dueToday, "order")} due today`, detail: "Estimated ready time is today", go: () => open("?filter=due:today") },
     { key: "msgs", tone: "action" as Tone, icon: MessageCircle, count: unread, title: `${plural(unread, "unread message")}`, detail: "On WhatsApp", go: openMessages },
-    { key: "pay", tone: "info" as Tone, icon: CreditCard, count: a.awaitingPayment, title: `${plural(a.awaitingPayment, "quote")} awaiting payment`, detail: "Waiting on the customer — nothing to do yet", go: () => open("?filter=stage:quoted") },
+    { key: "pay", tone: "info" as Tone, icon: CreditCard, count: a.awaitingPayment, title: `${plural(a.awaitingPayment, "order")} awaiting payment`, detail: "No action needed until the customer pays", go: () => open("?filter=stage:quoted") },
   ].filter((r) => r.count > 0);
 
   const toDo = rows.filter((r) => r.tone !== "info").reduce((s, r) => s + r.count, 0);
@@ -417,8 +420,8 @@ function Attention({
           <span className={cn("h-10 w-10 rounded-full flex items-center justify-center", t.isDark ? "bg-emerald-900/30" : "bg-emerald-50")}>
             <CheckCircle size={20} className="text-emerald-500" />
           </span>
-          <p className={cn("text-sm font-medium", t.text)}>Nothing waiting on you</p>
-          <p className={cn("text-xs", t.textTertiary)}>New orders and messages will show up here.</p>
+          <p className={cn("text-sm font-medium", t.text)}>No action required</p>
+          <p className={cn("text-xs", t.textTertiary)}>New orders and messages will appear here.</p>
         </div>
       )}
     </Panel>

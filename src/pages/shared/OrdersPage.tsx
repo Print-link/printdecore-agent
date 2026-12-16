@@ -9,13 +9,14 @@ import { Search, RefreshCw } from "../../components/icons";
 import { Card, IconButton, StatusBadge, EmptyState, Input } from '../../components/ui';
 import { OrdersListSkeleton } from '../../components/ui/skeletons';
 import { useThemeClasses } from '../../lib/theme';
-import { cn } from '../../lib/utils';
+import { cn, formatCurrency } from '../../lib/utils';
 import OrderDetailPreview from "../../components/shared/OrderDetailPreview";
 import { ReviewOrderModal } from "../../components/shared/order-prompts/ReviewOrderModal";
 import type { ClerkOrder } from "../../types";
 import type { PipelineStage } from "../../services/api/vendorHome";
 import { STAGE_STATUSES, STAGE_LABELS, isOpenStatus } from "../../lib/orderStages";
-import { needsQuote } from "../../lib/quoteUrgency";
+import { isJobOffer, needsQuote, waitingSince } from "../../lib/quoteUrgency";
+import { JobOffersPanel } from "../../components/shared/job-offers";
 import { QuoteNeededPill, QuoteQueueBar, UrgencyEdge, WaitingFor } from "../../components/shared/order-detail";
 
 /**
@@ -53,7 +54,7 @@ export default function OrdersPage() {
 			return p;
 		}, { replace: true });
 	const [selectedOrder, setSelectedOrder] = useState<ClerkOrder | null>(null);
-	// A new paid order asks to be accepted (it goes straight into production) before it opens
+	// A new paid order asks to be started (with a ready-by time) before it opens
 	const [reviewing, setReviewing] = useState<ClerkOrder | null>(null);
 
 	// Determine which branch_id to use
@@ -70,7 +71,7 @@ export default function OrdersPage() {
 
 	// Use getBranchOrders API (same as agent app)
 	const {
-		data: orders = [],
+		data: allOrders = [],
 		isLoading,
 		refetch,
 	} = useQuery({
@@ -89,6 +90,9 @@ export default function OrdersPage() {
 		staleTime: 10000, // 10 seconds
 		refetchInterval: 15000, // Refetch every 15 seconds
 	});
+
+	// Jobs not accepted yet are answered in New jobs, above the list
+	const orders = useMemo(() => allOrders.filter((o) => !isJobOffer(o)), [allOrders]);
 
 	// ?order=<id> opens that order (links from Home)
 	const openId = params.get("order");
@@ -124,7 +128,7 @@ export default function OrdersPage() {
 		// Customers waiting for a price come first, longest wait at the top
 		const waiting = filtered
 			.filter(needsQuote)
-			.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+			.sort((a, b) => new Date(waitingSince(a)).getTime() - new Date(waitingSince(b)).getTime());
 		return [...waiting, ...filtered.filter((o) => !needsQuote(o))];
 	}, [orders, searchQuery, statusFilter]);
 
@@ -202,9 +206,9 @@ export default function OrdersPage() {
 							<option value="due:overdue">Overdue</option>
 						</optgroup>
 						<optgroup label="Status">
-						<option value="PENDING">Pending</option>
-						<option value="QUOTED">Quoted</option>
-						<option value="PAID">Paid — to accept</option>
+						<option value="PENDING">Quote required</option>
+						<option value="QUOTED">Quote sent</option>
+						<option value="PAID">Ready to start</option>
 						<option value="IN_PROGRESS">In production</option>
 						<option value="READY_FOR_PICKUP">Ready for pickup</option>
 						<option value="OUT_FOR_DELIVERY">Out for delivery</option>
@@ -217,18 +221,19 @@ export default function OrdersPage() {
 
 			{/* Main Content - Split View */}
 			<div className="flex flex-1 overflow-hidden gap-0 min-h-0 flex-col lg:flex-row">
-				{/* Orders List */}
+				{/* Orders list. On a phone it's one screen at a time: the list, or the order you opened */}
 				<div
 					className={cn(
-						'flex flex-col overflow-hidden transition-all duration-300',
+						'flex-col overflow-hidden transition-all duration-300',
 						selectedOrder
-							? cn('w-full lg:w-[380px] xl:w-[420px] lg:max-w-[420px] lg:min-w-[380px] border-b lg:border-b-0 lg:border-r', t.border)
-							: 'w-full max-w-full lg:max-w-[600px]'
+							? cn('hidden lg:flex w-full lg:w-[380px] xl:w-[420px] lg:max-w-[420px] lg:min-w-[380px] lg:border-r', t.border)
+							: 'flex flex-1 min-h-0 lg:flex-initial w-full max-w-full lg:max-w-[600px]'
 					)}
 				>
-					<div className="flex-1 overflow-y-auto overflow-x-hidden pr-1 max-h-[40vh] lg:max-h-none">
+					<div className="flex-1 overflow-y-auto overflow-x-hidden pr-1 pb-4">
+						<JobOffersPanel className="mb-3" />
 						<QuoteQueueBar
-							requestedAt={orders.filter(needsQuote).map((o) => o.createdAt)}
+							requestedAt={orders.filter(needsQuote).map(waitingSince)}
 							filtered={statusFilter === "stage:new"}
 							onToggle={() => setStatusFilter(statusFilter === "stage:new" ? "all" : "stage:new")}
 						/>
@@ -263,15 +268,15 @@ export default function OrdersPage() {
 											</span>
 											{order.channel === "marketplace" && (
 												<span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
-													Your customer
+													Marketplace
 												</span>
 											)}
 											{quoting && order.priceDeclined ? (
 												<span className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-red-50 text-red-700 ring-1 ring-red-200 dark:bg-red-500/15 dark:text-red-300 dark:ring-red-500/30">
-													Price declined
+													Quote declined
 												</span>
 											) : quoting ? (
-												<QuoteNeededPill requestedAt={order.createdAt} />
+												<QuoteNeededPill requestedAt={waitingSince(order)} />
 											) : order.declined ? (
 												<span className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-gray-100 text-gray-700 ring-1 ring-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:ring-gray-600">
 													Declined
@@ -283,13 +288,13 @@ export default function OrdersPage() {
 										<p className={cn('text-xs mb-1', t.textSecondary)}>
 											{order.client.fullName}
 										</p>
-										{quoting && <UrgencyEdge requestedAt={order.createdAt} />}
+										{quoting && <UrgencyEdge requestedAt={waitingSince(order)} />}
 										<div className="flex items-center justify-between">
 											{quoting ? (
-												<WaitingFor requestedAt={order.createdAt} />
+												<WaitingFor requestedAt={waitingSince(order)} />
 											) : (
 												<p className={cn('text-base font-bold', t.text)}>
-													{'\u20B5'}{order.totalPrice.toFixed(2)}
+													{formatCurrency(order.totalPrice)}
 												</p>
 											)}
 											<p className="text-[10px] text-gray-500">
@@ -334,10 +339,10 @@ export default function OrdersPage() {
 
 				{/* Empty State when no order selected */}
 				{!selectedOrder && (
-					<div className={cn('flex-1 flex items-center justify-center', t.surfaceInset)}>
+					<div className={cn('hidden lg:flex flex-1 items-center justify-center', t.surfaceInset)}>
 						<EmptyState
 							title="Select an order to view details"
-							description="Click on any order from the list to see its details and files"
+							description="Choose an order from the list to see its details and files."
 						/>
 					</div>
 				)}

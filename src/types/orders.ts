@@ -93,6 +93,8 @@ export interface ClerkOrder {
 	deliveryAddress?: string;
 	recipientPhone?: string;
 	declineReason?: string;
+	/** How the shop came to have it. Not accepted yet: it's a job offer, answered in New jobs. */
+	dispatch?: { state: 'waiting_shop' | 'asking_customer' | 'broadcasting' | 'unfilled' | 'accepted' | 'cancelled'; since: string; respondBy?: string };
 	/** In lists: cancelled because your shop declined it */
 	declined?: boolean;
 	/** In lists: the customer declined your price and is waiting for a new one */

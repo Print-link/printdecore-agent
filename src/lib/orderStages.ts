@@ -12,9 +12,9 @@ export const STAGE_STATUSES: Record<PipelineStage, OrderStatus[]> = {
 };
 
 export const STAGE_LABELS: Record<PipelineStage, string> = {
-  new: "New — to quote",
-  quoted: "Quoted — awaiting payment",
-  paid: "Paid — to start",
+  new: "Quote required",
+  quoted: "Awaiting payment",
+  paid: "Ready to start",
   production: "In production",
   ready: "Ready",
 };

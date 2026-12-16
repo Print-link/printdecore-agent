@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiService } from '../../../services/api';
 import { useThemeClasses } from '../../../lib/theme';
+import { formatCurrency } from '../../../lib/utils';
 import { Bell, Clock, Package, Spinner, Store, Truck } from '../../icons';
 import type { ClerkOrder } from '../../../types';
 import { PromptModal } from './PromptModal';
@@ -75,33 +76,33 @@ export function ReviewOrderModal({ order, onClose, onReviewed }: ReviewOrderModa
 								: t.isDark ? 'bg-gray-700 text-gray-300' : 'bg-gray-100 text-gray-600'
 						}`}
 					>
-						{marketplace ? <><Store size={12} /> Your customer</> : 'Via Printdecore'} · Paid
+						{marketplace ? <><Store size={12} /> Marketplace</> : 'Printdecore'} · {o.orderNumber}
 					</span>
 					<h2 id="review-order-title" className={`mt-2 text-xl font-bold ${t.text}`}>
-						Start order {o.orderNumber}?
+						Start production?
 					</h2>
 					<p className={`mt-1 text-sm ${t.textSecondary}`}>
-						{o.client.fullName || 'A customer'} paid <span className={`font-semibold ${t.text}`}>₵{o.totalPrice.toFixed(2)}</span>
+						Payment of <span className={`font-semibold ${t.text}`}>{formatCurrency(o.totalPrice)}</span> received from {o.client.fullName || 'the customer'}
 					</p>
 
 					<div className={`mt-4 grid grid-cols-2 gap-2 text-left text-xs pd-rise`} style={{ animationDelay: '120ms' }}>
 						<div className={`flex items-center gap-2 rounded-xl px-3 py-2 ${t.isDark ? 'bg-gray-700/50' : 'bg-gray-50'}`}>
 							<Package size={16} className={t.textSecondary} />
 							<span className={t.text}>
-								{o.itemCount > 0 ? `${o.itemCount} item${o.itemCount !== 1 ? 's' : ''}` : 'Custom job'}
+								{o.itemCount > 0 ? `${o.itemCount} item${o.itemCount !== 1 ? 's' : ''}` : 'Custom order'}
 							</span>
 						</div>
 						<div className={`flex items-center gap-2 rounded-xl px-3 py-2 ${t.isDark ? 'bg-gray-700/50' : 'bg-gray-50'}`}>
 							{pickup ? <Store size={16} className={t.textSecondary} /> : <Truck size={16} className={t.textSecondary} />}
-							<span className={`truncate ${t.text}`}>{pickup ? 'Customer collects' : 'Delivery'}</span>
+							<span className={`truncate ${t.text}`}>{pickup ? 'Pickup' : 'Delivery'}</span>
 						</div>
 					</div>
 
 					<div className="mt-5 text-left pd-rise" style={{ animationDelay: '200ms' }}>
-						<p className={`flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide ${t.textSecondary}`}>
-							<Clock size={14} /> Ready by
+						<p className={`flex items-center gap-1.5 text-xs font-semibold ${t.textSecondary}`}>
+							<Clock size={14} /> Estimated ready time
 						</p>
-						<div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Ready by">
+						<div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Estimated ready time">
 							{READY_BY.map((option) => {
 								const active = minutes === option.minutes;
 								return (
@@ -126,13 +127,13 @@ export function ReviewOrderModal({ order, onClose, onReviewed }: ReviewOrderModa
 							})}
 						</div>
 						<p className={`mt-2 text-xs ${t.textSecondary}`}>
-							Starting puts it <span className="font-semibold">In production</span> — the customer is told you're on it and when it'll be ready.
+							The customer will be notified that production has started and when the order should be ready.
 						</p>
 					</div>
 
 					{receive.isError && (
 						<p className="mt-3 text-sm text-red-500">
-							{receive.error instanceof Error ? receive.error.message : "Couldn't update this order"}
+							{receive.error instanceof Error ? receive.error.message : "We couldn't update this order. Please try again."}
 						</p>
 					)}
 
@@ -164,10 +165,10 @@ export function ReviewOrderModal({ order, onClose, onReviewed }: ReviewOrderModa
 								</>
 							) : receive.isPending ? (
 								<>
-									<Spinner size="sm" className="text-black" /> Opening…
+									<Spinner size="sm" className="text-black" /> Starting…
 								</>
 							) : (
-								'Start order'
+								'Start production'
 							)}
 						</button>
 					</div>

@@ -1,3 +1,4 @@
+import { formatCurrency } from "../../lib/utils";
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useThemeClasses } from '../../lib/theme';
@@ -65,6 +66,8 @@ export default function OrderDetailPreview({
 			return data;
 		},
 		enabled: !!order.id,
+		// An accepted job sits open while the customer pays: show it the moment they have
+		refetchInterval: 15000,
 	});
 
 	// Mutation for updating to COMPLETED status
@@ -86,7 +89,7 @@ export default function OrderDetailPreview({
 			// Show success toast
 			success(
 				`Order ${order.orderNumber} has been marked as completed`,
-				"Order Completed",
+				"Order completed",
 				4000
 			);
 			if (onOrderUpdate) onOrderUpdate();
@@ -96,11 +99,11 @@ export default function OrderDetailPreview({
 				error instanceof Error
 					? error.message
 					: "Failed to mark order as completed";
-			showError(errorMessage, "Update Failed", 5000);
+			showError(errorMessage, "Update failed", 5000);
 		},
 	});
 
-	// Accepting a paid order starts production, with a ready-by time for the customer
+	// Starting a paid order puts it in production, with a ready-by time for the customer
 	const markAsReceivedMutation = useMutation({
 		mutationFn: (estimatedCompletionTime: Date) => {
 			return apiService.updateBranchOrder(order.id, {
@@ -120,8 +123,8 @@ export default function OrderDetailPreview({
 			});
 			// Show success toast
 			success(
-				`Order ${order.orderNumber} is in production — the customer has the ready-by time`,
-				"Order accepted",
+				`Order ${order.orderNumber} is in production. The customer has been notified of the estimated ready time.`,
+				"Production started",
 				4000
 			);
 			if (onOrderUpdate) onOrderUpdate();
@@ -130,8 +133,8 @@ export default function OrderDetailPreview({
 			const errorMessage =
 				error instanceof Error
 					? error.message
-					: "Couldn't accept this order";
-			showError(errorMessage, "Update Failed", 5000);
+					: "We couldn't start this order. Please try again.";
+			showError(errorMessage, "Update failed", 5000);
 		},
 	});
 
@@ -155,7 +158,7 @@ export default function OrderDetailPreview({
 		onError: (error: unknown) => {
 			const errorMessage =
 				error instanceof Error ? error.message : "Failed to update order status";
-			showError(errorMessage, "Update Failed", 5000);
+			showError(errorMessage, "Update failed", 5000);
 		},
 	});
 
@@ -170,7 +173,7 @@ export default function OrderDetailPreview({
 			if (onOrderUpdate) onOrderUpdate();
 		},
 		onError: (error: unknown) => {
-			showError(error instanceof Error ? error.message : "Couldn't decline this order", "Decline failed", 5000);
+			showError(error instanceof Error ? error.message : "We couldn't decline this order. Please try again.", "Decline failed", 5000);
 		},
 	});
 
@@ -180,11 +183,11 @@ export default function OrderDetailPreview({
 		onSuccess: (_data, { amount }) => {
 			queryClient.invalidateQueries({ queryKey: ["orderDetail", order.id, branchId] });
 			queryClient.invalidateQueries({ queryKey: ["branchOrders", branchId] });
-			success(`Your price of GHS ${amount.toLocaleString()} is with the customer`, "Price sent", 4000);
+			success(`Your quote of ${formatCurrency(amount)} has been sent to the customer`, "Quote submitted", 4000);
 			if (onOrderUpdate) onOrderUpdate();
 		},
 		onError: (error: unknown) => {
-			showError(error instanceof Error ? error.message : "Couldn't send the price", "Price not sent", 5000);
+			showError(error instanceof Error ? error.message : "We couldn't submit your quote. Please try again.", "Quote not submitted", 5000);
 		},
 	});
 
@@ -240,7 +243,8 @@ export default function OrderDetailPreview({
 							orderDetail.status === "PENDING" &&
 							orderDetail.printRequest.quotation?.status !== "SENT" && (
 								<QuoteActionBanner
-									requestedAt={orderDetail.createdAt}
+									requestedAt={orderDetail.dispatch?.since ?? orderDetail.createdAt}
+									deadline={orderDetail.dispatch?.respondBy}
 									declined={orderDetail.printRequest.quotation?.status === "REJECTED"}
 									onAct={() => {
 										const input = document.getElementById(`quote-${orderDetail.printRequest?.id}`);
@@ -306,7 +310,12 @@ export default function OrderDetailPreview({
 				isPending={declineMutation.isPending}
 				onClose={() => setShowDeclineModal(false)}
 				onConfirm={(reason) => declineMutation.mutate(reason)}
-				unpaid={(orderDetail ?? order).status === "PENDING" || (orderDetail ?? order).status === "QUOTED"}
+				unpaid={(orderDetail ?? order).status === "PENDING" || (orderDetail ?? order).status === "QUOTED" || (orderDetail ?? order).status === "AWAITING_PAYMENT"}
+				note={
+					(orderDetail ?? order).dispatch && (orderDetail ?? order).status !== "PAID"
+						? "The customer will be asked if they want another shop. They have not been charged."
+						: undefined
+				}
 			/>
 
 			{/* Complete Order Modal */}

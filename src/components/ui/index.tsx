@@ -311,7 +311,9 @@ const STATUS_COLORS: Record<string, BadgeColor> = {
 
 /** Order statuses as the shop's three steps name them */
 const STATUS_LABELS: Record<string, string> = {
-  PAID: "Paid — to accept",
+  PENDING: "Quote required",
+  QUOTED: "Quote sent",
+  PAID: "Ready to start",
   RECEIVED: "In production",
   IN_PROGRESS: "In production",
   PRINTING: "In production",
@@ -321,7 +323,7 @@ const STATUS_LABELS: Record<string, string> = {
   DELIVERED: "Completed",
   COMPLETED: "Completed",
   AWAITING_PAYMENT: "Awaiting payment",
-  CONFIRMING_AVAILABILITY: "Confirming",
+  CONFIRMING_AVAILABILITY: "Awaiting acceptance",
 };
 
 export function StatusBadge({

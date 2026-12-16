@@ -4,14 +4,22 @@ import type { ClerkOrder } from '../types';
 /**
  * Orders waiting on your price, and how urgent each one is. The customer is
  * waiting from the moment they ask, so urgency grows with the wait:
- * new (under 30 min), due (under 2 h), then late.
+ * new (under 15 min), due, then late at 30 min — when a shop that accepted a
+ * job without pricing it loses it, and the customer is offered another.
  */
 export type QuoteUrgency = 'new' | 'due' | 'late';
 
-const DUE_AFTER_MS = 30 * 60 * 1000;
-const LATE_AFTER_MS = 2 * 60 * 60 * 1000;
+const DUE_AFTER_MS = 15 * 60 * 1000;
+const LATE_AFTER_MS = 30 * 60 * 1000;
 
-export const needsQuote = (order: Pick<ClerkOrder, 'status'>) => order.status === 'PENDING';
+/** Offered to this shop but not accepted: it belongs in New jobs, not among its orders */
+export const isJobOffer = (order: Pick<ClerkOrder, 'status' | 'dispatch'>) =>
+	!!order.dispatch && order.dispatch.state !== 'accepted' && order.dispatch.state !== 'cancelled' && ['PENDING', 'CONFIRMING_AVAILABILITY'].includes(order.status);
+
+export const needsQuote = (order: Pick<ClerkOrder, 'status' | 'dispatch'>) => order.status === 'PENDING' && !isJobOffer(order);
+
+/** When the wait for this shop's price began: when it accepted the job, or when the customer asked */
+export const waitingSince = (order: Pick<ClerkOrder, 'createdAt' | 'dispatch'>) => order.dispatch?.since ?? order.createdAt;
 
 export function quoteUrgency(requestedAt: string | Date, now = Date.now()): QuoteUrgency {
 	const waited = now - new Date(requestedAt).getTime();
@@ -35,7 +43,7 @@ export const URGENCY_STYLE: Record<QuoteUrgency, { bar: string; dot: string; pil
 		bar: 'bg-amber-400',
 		dot: 'bg-amber-500',
 		pill: { light: 'bg-amber-50 text-amber-800 ring-amber-200', dark: 'bg-amber-500/15 text-amber-300 ring-amber-500/30' },
-		label: 'Quote needed',
+		label: 'Quote required',
 	},
 	due: {
 		bar: 'bg-orange-500',

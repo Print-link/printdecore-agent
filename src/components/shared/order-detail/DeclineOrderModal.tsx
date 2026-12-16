@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { useThemeClasses } from '../../../lib/theme';
 import { Button, Modal } from '../../ui';
-import { XCircle } from '../../icons';
 
 const REASONS = [
-	"We're fully booked right now",
-	"We don't have the material for this",
-	"We can't do this kind of job",
-	"The files can't be printed as sent",
+	"We're at full capacity",
+	"The required material is unavailable",
+	"We don't offer this service",
+	"The files aren't suitable for printing",
 ];
 
 interface DeclineOrderModalProps {
@@ -17,13 +16,15 @@ interface DeclineOrderModalProps {
 	onConfirm: (reason: string) => void;
 	/** A quote request the customer hasn't paid for — nothing to refund */
 	unpaid?: boolean;
+	/** What happens next, when it isn't the usual */
+	note?: string;
 }
 
 /**
  * Turning down a marketplace order: pick a reason (or write one). The customer
  * sees it and gets a full refund, so the copy says exactly that.
  */
-export function DeclineOrderModal({ open, isPending, onClose, onConfirm, unpaid = false }: DeclineOrderModalProps) {
+export function DeclineOrderModal({ open, isPending, onClose, onConfirm, unpaid = false, note }: DeclineOrderModalProps) {
 	const t = useThemeClasses();
 	const [choice, setChoice] = useState<string | null>(null);
 	const [other, setOther] = useState('');
@@ -37,14 +38,16 @@ export function DeclineOrderModal({ open, isPending, onClose, onConfirm, unpaid 
 	};
 
 	return (
-		<Modal open={open} onClose={close} title={unpaid ? "Decline this request?" : "Decline this order?"} maxWidth="md">
+		<Modal open={open} onClose={close} title={"Decline this order?"} maxWidth="md">
 			<p className={`text-sm mb-4 ${t.textSecondary}`}>
-				{unpaid
-					? "The customer sees the reason you choose. They haven't paid anything."
-					: "The customer is refunded in full and sees the reason you choose."}
+				{note
+					? `${note} Your reason will be shared with Printdecore.`
+					: unpaid
+					? "The customer will see your reason. They have not been charged."
+					: "The customer will be refunded in full and will see your reason."}
 			</p>
 
-			<div role="radiogroup" aria-label="Reason" className="space-y-2">
+			<div role="radiogroup" aria-label="Reason for declining" className="space-y-2">
 				{[...REASONS, 'other'].map((r) => {
 					const active = choice === r;
 					return (
@@ -62,7 +65,7 @@ export function DeclineOrderModal({ open, isPending, onClose, onConfirm, unpaid 
 										: 'border-gray-200 hover:bg-gray-50'
 							} ${t.text}`}
 						>
-							{r === 'other' ? 'Something else…' : r}
+							{r === 'other' ? 'Other' : r}
 						</button>
 					);
 				})}
@@ -75,7 +78,7 @@ export function DeclineOrderModal({ open, isPending, onClose, onConfirm, unpaid 
 					onChange={(e) => setOther(e.target.value)}
 					rows={3}
 					maxLength={300}
-					placeholder="Tell the customer why"
+					placeholder="Describe the reason"
 					className={`mt-3 w-full rounded-lg border px-3 py-2 text-sm ${
 						t.isDark ? 'bg-gray-900 border-gray-700 text-gray-100' : 'bg-white border-gray-300 text-gray-900'
 					}`}
@@ -84,16 +87,15 @@ export function DeclineOrderModal({ open, isPending, onClose, onConfirm, unpaid 
 
 			<div className="flex gap-2 mt-5">
 				<Button variant="secondary" onClick={close} disabled={isPending} className="flex-1">
-					{unpaid ? "Keep request" : "Keep order"}
+					Back
 				</Button>
 				<Button
 					onClick={() => reason && reason.length >= 3 && onConfirm(reason)}
 					disabled={!reason || reason.length < 3 || isPending}
 					loading={isPending}
-					icon={isPending ? undefined : XCircle}
-					className="flex-1 bg-red-500 hover:bg-red-600 text-white"
+					className="flex-1 whitespace-nowrap bg-red-500 hover:bg-red-600 text-white"
 				>
-					{unpaid ? "Decline" : "Decline & refund"}
+					{unpaid ? "Decline order" : "Decline and refund"}
 				</Button>
 			</div>
 		</Modal>

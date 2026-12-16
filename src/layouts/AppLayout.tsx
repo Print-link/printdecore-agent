@@ -44,7 +44,9 @@ import { useWhatsAppStore } from "../stores/whatsappStore";
 import type { WhatsAppQuote } from "../services/api/whatsappQuotes";
 import { formatMoney, onQuotePaid, startQuoteSync } from "../pages/shared/messages/useChatQuotes";
 import { usePermissions, PERMISSIONS } from "../hooks/usePermissions";
-import { needsQuote, quoteUrgency, useNow } from "../lib/quoteUrgency";
+import { needsQuote, quoteUrgency, useNow, waitingSince } from "../lib/quoteUrgency";
+import { JobOfferAlert } from "../components/shared/job-offers";
+import { useJobOffers } from "../hooks/useJobOffers";
 
 interface NavItem {
   path: string;
@@ -195,8 +197,12 @@ export default function AppLayout() {
     refetchInterval: 15000,
   });
 
-  // Orders waiting on this shop: paid and not yet accepted. Unpaid (PENDING)
-  // orders are still with Printdecore or the customer, so they don't ring.
+  // New jobs to accept ring on their own (JobOfferAlert)
+  const { open: jobOffers } = useJobOffers();
+  const jobOfferCount = jobOffers.length;
+
+  // Orders waiting on this shop: paid and not yet started. Accepted but unpaid
+  // orders are with the customer, so they don't ring.
   const pendingAndPaidOrders = useMemo(() => {
     return orders.filter((order) => order.status === "PAID");
   }, [orders]);
@@ -267,7 +273,7 @@ export default function AppLayout() {
   const now = useNow();
   const quoteQueue = useMemo(() => orders.filter(needsQuote), [orders]);
   const quoteUrgencyNow = useMemo(() => {
-    const levels = quoteQueue.map((o) => quoteUrgency(o.createdAt, now));
+    const levels = quoteQueue.map((o) => quoteUrgency(waitingSince(o), now));
     return levels.includes("late") ? "late" : levels.includes("due") ? "due" : "new";
   }, [quoteQueue, now]);
 
@@ -277,6 +283,12 @@ export default function AppLayout() {
       : 0;
     const quoteCount = quoteQueue.length;
     const ordersBadges: NavBadge[] = [
+      jobOfferCount > 0 && {
+        count: jobOfferCount,
+        tone: "red",
+        label: `${jobOfferCount} order request${jobOfferCount === 1 ? "" : "s"} awaiting response`,
+        pulse: true,
+      },
       quoteCount > 0 && {
         count: quoteCount,
         tone: quoteUrgencyNow === "late" ? "red" : quoteUrgencyNow === "due" ? "orange" : "amber",
@@ -286,7 +298,7 @@ export default function AppLayout() {
       pendingAndPaidCount > 0 && {
         count: pendingAndPaidCount,
         tone: "blue",
-        label: `${pendingAndPaidCount} paid — accept and start`,
+        label: `${pendingAndPaidCount} ready to start`,
       },
     ].filter((b): b is NavBadge => !!b);
     const messagesBadge = unreadMessagesCount > 0 ? unreadMessagesCount : undefined;
@@ -351,6 +363,7 @@ export default function AppLayout() {
   }, [
     isManager,
     hasPermission,
+    jobOfferCount,
     pendingAndPaidCount,
     quoteQueue,
     quoteUrgencyNow,
@@ -367,6 +380,7 @@ export default function AppLayout() {
 
   return (
     <div className={cn("flex h-screen overflow-hidden", t.surfaceInset)}>
+      <JobOfferAlert />
       {/* Mobile overlay backdrop */}
       {isMobileMenuOpen && (
         <div

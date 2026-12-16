@@ -13,7 +13,7 @@ export function PulseDot({ urgency }: { urgency: QuoteUrgency }) {
 	);
 }
 
-/** "Quote needed · 12 min" — on an order in the list */
+/** "Quote required · 12 min" — on an order in the list */
 export function QuoteNeededPill({ requestedAt }: { requestedAt: string | Date }) {
 	const t = useThemeClasses();
 	const now = useNow();
@@ -47,7 +47,7 @@ export function WaitingFor({ requestedAt }: { requestedAt: string | Date }) {
 	return (
 		<span className={`inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums ${tone}`}>
 			<Clock size={12} />
-			Waiting {waitedFor(requestedAt, now)}
+			{waitedFor(requestedAt, now) === 'just now' ? 'Received just now' : `Waiting ${waitedFor(requestedAt, now)}`}
 		</span>
 	);
 }
@@ -82,10 +82,10 @@ export function QuoteQueueBar({ requestedAt, filtered, onToggle }: QuoteQueueBar
 			<PulseDot urgency={urgency} />
 			<div className="min-w-0 flex-1">
 				<p className={`text-sm font-semibold ${t.text}`}>
-					{n} customer{n === 1 ? ' is' : 's are'} waiting for your price
+					{n} order{n === 1 ? '' : 's'} awaiting your quote
 				</p>
 				<p className={`text-xs ${t.textSecondary}`}>
-					{n > 1 ? 'Longest wait' : 'Waiting'} {waitedFor(oldest, now)}
+					{n > 1 ? 'Longest wait:' : 'Waiting:'} {waitedFor(oldest, now) === 'just now' ? 'less than 1 min' : waitedFor(oldest, now)}
 					{n > 1 && late > 0 ? ` · ${late} overdue` : urgency === 'late' ? ' · overdue' : ''}
 				</p>
 			</div>
@@ -109,9 +109,12 @@ export function QuoteActionBanner({
 	requestedAt,
 	onAct,
 	declined = false,
+	deadline,
 }: {
 	requestedAt: string | Date;
 	onAct: () => void;
+	/** When the job is offered to other shops if there's no price */
+	deadline?: string | Date;
 	/** The customer turned your last price down and is waiting for a new one */
 	declined?: boolean;
 }) {
@@ -134,20 +137,25 @@ export function QuoteActionBanner({
 					<AlertTriangle size={20} />
 				</span>
 				<div className="min-w-0">
-					<p className={`flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider ${iconTone}`}>
+					<p className={`flex items-center gap-2 text-[11px] font-bold ${iconTone}`}>
 						Action required
 						<PulseDot urgency={urgency} />
 					</p>
 					<p className={`mt-0.5 text-sm font-semibold ${t.text}`}>
 						{declined
-							? 'The customer declined your price — send them a new one'
+							? 'The customer declined your quote'
 							: late
-								? 'This customer has waited too long for a price'
-								: 'The customer is waiting for your price'}
+								? 'Your quote is overdue'
+								: 'Quote required'}
 					</p>
 					<p className={`mt-0.5 text-xs ${t.textSecondary}`}>
-						Requested {waitedFor(requestedAt, now)}
-						{waitedFor(requestedAt, now) === 'just now' ? '' : ' ago'} · quick quotes win more orders
+						{deadline ? 'Accepted' : 'Requested'} {waitedFor(requestedAt, now)}
+						{waitedFor(requestedAt, now) === 'just now' ? '' : ' ago'}
+						{deadline
+							? `. Submit your quote by ${new Date(deadline).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} to keep this order.`
+							: declined
+								? '. Submit a revised quote or decline the order.'
+								: '. Submit your quote as soon as possible.'}
 					</p>
 				</div>
 			</div>
@@ -159,7 +167,7 @@ export function QuoteActionBanner({
 				}`}
 			>
 				<Receipt size={16} />
-				{declined ? 'Send a new price' : 'Set your price'}
+				{declined ? 'Revise quote' : 'Prepare quote'}
 			</button>
 		</div>
 	);

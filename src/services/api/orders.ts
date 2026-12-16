@@ -34,6 +34,7 @@ async function getBranchOrders(branchId: string): Promise<ClerkOrder[]> {
 			estimatedCompletionTime?: Date | string;
 			declined?: boolean;
 			priceDeclined?: boolean;
+			dispatch?: ClerkOrder['dispatch'];
 			createdAt: Date | string;
 			updatedAt: Date | string;
 			client: {
@@ -57,6 +58,7 @@ async function getBranchOrders(branchId: string): Promise<ClerkOrder[]> {
 			estimatedCompletionTime: order.estimatedCompletionTime,
 			declined: order.declined,
 			priceDeclined: order.priceDeclined,
+			dispatch: order.dispatch,
 			createdAt: order.createdAt,
 			updatedAt: order.updatedAt,
 		})

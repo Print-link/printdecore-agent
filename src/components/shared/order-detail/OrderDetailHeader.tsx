@@ -21,7 +21,7 @@ export function OrderDetailHeader({ formattedDate, onClose }: OrderDetailHeaderP
 						theme === 'dark' ? 'text-gray-100' : 'text-gray-900'
 					}`}
 				>
-					Order Details
+					Order details
 				</h2>
 				<p
 					className={`text-xs truncate ${

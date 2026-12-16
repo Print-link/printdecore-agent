@@ -2,7 +2,7 @@ import type { ClerkOrder, OrderStatus } from '../types';
 
 /**
  * A shop moves a paid order through three steps (the server allows exactly these):
- *   1. Accept & start   PAID → IN_PROGRESS, with a ready-by time
+ *   1. Start            PAID → IN_PROGRESS, with a ready-by time
  *   2. Ready            → READY_FOR_PICKUP, or OUT_FOR_DELIVERY for a delivery
  *   3. Handed over      → COMPLETED (collected or delivered)
  * RECEIVED, PRINTING, QUALITY_CHECK and DELIVERED are from the older, longer
@@ -12,7 +12,7 @@ export type ShopStep = 0 | 1 | 2 | 3;
 
 const delivery = (order: Pick<ClerkOrder, 'fulfilmentType'>) => order.fulfilmentType === 'delivery';
 
-/** Steps done so far: 0 = waiting to be accepted, 3 = handed over */
+/** Steps done so far: 0 = paid, waiting to be started, 3 = handed over */
 export function shopStep(status: OrderStatus): ShopStep | null {
 	switch (status) {
 		case 'PAID':
@@ -36,8 +36,8 @@ export function shopStep(status: OrderStatus): ShopStep | null {
 /** The three steps' names, worded for how this customer gets their order */
 export function stepLabels(order: Pick<ClerkOrder, 'fulfilmentType'>): [string, string, string] {
 	return delivery(order)
-		? ['Accepted & in production', 'Out for delivery', 'Delivered']
-		: ['Accepted & in production', 'Ready for pickup', 'Collected'];
+		? ['In production', 'Out for delivery', 'Delivered']
+		: ['In production', 'Ready for pickup', 'Collected'];
 }
 
 export type NextAction =
@@ -49,17 +49,17 @@ export type NextAction =
 export function nextAction(order: Pick<ClerkOrder, 'status' | 'fulfilmentType'>): NextAction | null {
 	switch (shopStep(order.status)) {
 		case 0:
-			return { kind: 'accept', label: 'Accept & start' };
+			return { kind: 'accept', label: 'Start production' };
 		case 1:
 			return delivery(order)
-				? { kind: 'advance', next: 'OUT_FOR_DELIVERY', label: 'Send out for delivery' }
-				: { kind: 'advance', next: 'READY_FOR_PICKUP', label: 'Ready for pickup' };
+				? { kind: 'advance', next: 'OUT_FOR_DELIVERY', label: 'Mark out for delivery' }
+				: { kind: 'advance', next: 'READY_FOR_PICKUP', label: 'Mark ready for pickup' };
 		case 2:
 			// An older delivery order marked ready at the shop still has to go out
 			if (order.status === 'READY_FOR_PICKUP' && delivery(order)) {
-				return { kind: 'advance', next: 'OUT_FOR_DELIVERY', label: 'Send out for delivery' };
+				return { kind: 'advance', next: 'OUT_FOR_DELIVERY', label: 'Mark out for delivery' };
 			}
-			return { kind: 'complete', label: delivery(order) ? 'Mark delivered' : 'Mark collected' };
+			return { kind: 'complete', label: delivery(order) ? 'Mark as delivered' : 'Mark as collected' };
 		default:
 			return null;
 	}
@@ -69,13 +69,13 @@ export function nextAction(order: Pick<ClerkOrder, 'status' | 'fulfilmentType'>)
 export function customerSees(order: Pick<ClerkOrder, 'status' | 'fulfilmentType'>): string | null {
 	switch (shopStep(order.status)) {
 		case 0:
-			return 'Paid — waiting for you to accept';
+			return 'Payment received';
 		case 1:
-			return 'Being made, with your ready-by time';
+			return 'In production, with your estimated ready time';
 		case 2:
 			return order.status === 'OUT_FOR_DELIVERY' || order.status === 'DELIVERED'
-				? 'On its way to them'
-				: 'Ready to collect from your shop';
+				? 'Out for delivery'
+				: 'Ready for pickup';
 		case 3:
 			return delivery(order) ? 'Delivered' : 'Collected';
 		default:
@@ -87,9 +87,9 @@ export function customerSees(order: Pick<ClerkOrder, 'status' | 'fulfilmentType'
 export function stepDoneMessage(next: OrderStatus): string {
 	switch (next) {
 		case 'READY_FOR_PICKUP':
-			return "Marked ready for pickup — the customer has been told they can collect it.";
+			return "Order marked as ready for pickup. The customer has been notified.";
 		case 'OUT_FOR_DELIVERY':
-			return 'Marked out for delivery — the customer has been told it’s on its way.';
+			return 'Order marked as out for delivery. The customer has been notified.';
 		default:
 			return `Order is now ${next.replace(/_/g, ' ').toLowerCase()}.`;
 	}

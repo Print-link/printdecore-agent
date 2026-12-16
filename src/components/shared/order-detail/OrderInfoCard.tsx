@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, CheckCircle, Clock, Eye, MapPin, Package, Printer, Store, Truck, XCircle } from '../../icons';
 import { useThemeClasses } from '../../../lib/theme';
+import { formatCurrency } from '../../../lib/utils';
 import { customerSees, nextAction, shopStep, stepLabels } from '../../../lib/shopSteps';
 import type { ClerkOrder, OrderStatus } from '../../../types';
 import { Card, Button, StatusBadge, Select } from '../../ui';
@@ -72,7 +73,7 @@ function ShopStepper({ order }: { order: ClerkOrder }) {
 			</ol>
 			{sees && (
 				<p className={`mt-3 flex items-center justify-center gap-1.5 text-xs ${t.textSecondary}`}>
-					<Eye size={13} /> Customer sees: <span className={`font-medium ${t.text}`}>{sees}</span>
+					<Eye size={13} /> Customer status: <span className={`font-medium ${t.text}`}>{sees}</span>
 				</p>
 			)}
 		</div>
@@ -143,7 +144,7 @@ export function OrderInfoCard({ order, isUpdating, onMarkAsComplete, onMarkAsRec
 			<div className="flex items-center justify-between mb-3 flex-wrap gap-2">
 				<div>
 					<p className={`text-sm font-medium mb-1 ${t.textSecondary}`}>
-						Order Number
+						Order number
 					</p>
 					<p className={`text-lg font-bold ${t.text}`}>
 						{order.orderNumber}
@@ -157,7 +158,7 @@ export function OrderInfoCard({ order, isUpdating, onMarkAsComplete, onMarkAsRec
 								: t.isDark ? 'bg-gray-700 text-gray-300' : 'bg-gray-100 text-gray-600'
 						}`}
 					>
-						{marketplace ? <><Store size={12} /> Your customer</> : 'Via Printdecore'}
+						{marketplace ? <><Store size={12} /> Marketplace</> : 'Printdecore'}
 					</span>
 					<StatusBadge status={order.status} className="px-3 py-1 text-xs font-semibold" />
 				</div>
@@ -170,10 +171,17 @@ export function OrderInfoCard({ order, isUpdating, onMarkAsComplete, onMarkAsRec
 						t.isDark ? 'bg-amber-900/20 border-amber-800/40' : 'bg-amber-50 border-amber-200'
 					}`}
 				>
-					<p className={`text-sm font-semibold ${t.text}`}>New order — paid and waiting for you</p>
+					<p className={`text-sm font-semibold ${t.text}`}>Payment received. Ready for production</p>
 					<p className={`text-xs mt-0.5 ${t.textSecondary}`}>
-						Accept with a ready-by time and it goes straight into production, or decline and the customer is refunded.
+						Set an estimated ready time to start production. If you can't fulfil this order, decline it and the customer will be refunded.
 					</p>
+				</div>
+			)}
+
+			{order.dispatch?.state === 'accepted' && order.status === 'AWAITING_PAYMENT' && (
+				<div className={`mb-3 p-3 rounded-lg ${t.surfaceInset}`}>
+					<p className={`text-sm font-semibold ${t.text}`}>Awaiting customer payment</p>
+					<p className={`text-xs mt-0.5 ${t.textSecondary}`}>Please don't start production yet. We'll notify you when payment is received.</p>
 				</div>
 			)}
 
@@ -184,7 +192,7 @@ export function OrderInfoCard({ order, isUpdating, onMarkAsComplete, onMarkAsRec
 					{order.fulfilmentType === 'pickup' ? <Store size={16} /> : <MapPin size={16} />}
 					<span>
 						{order.fulfilmentType === 'pickup'
-							? 'Customer will pick up'
+							? 'Customer pickup'
 							: `Deliver to ${order.deliveryAddress || 'customer'}`}
 						{order.recipientPhone ? ` · ${order.recipientPhone}` : ''}
 					</span>
@@ -202,13 +210,13 @@ export function OrderInfoCard({ order, isUpdating, onMarkAsComplete, onMarkAsRec
 					<p className={`flex items-center gap-1.5 font-semibold ${t.isDark ? 'text-red-300' : 'text-red-700'}`}>
 						<XCircle size={16} /> You declined this order
 					</p>
-					<p className={`mt-1 ${t.text}`}>“{order.declineReason}”</p>
+					<p className={`mt-1 ${t.text}`}>Reason: {order.declineReason}</p>
 					<p className={`mt-1 text-xs ${t.textSecondary}`}>
 						{order.refundStatus === 'failed'
-							? "The customer was told. The automatic refund didn't go through — Printdecore will refund them."
+							? "The customer has been notified. The automatic refund failed, so Printdecore will process it manually."
 							: order.refundStatus
-								? 'The customer was told and is being refunded in full.'
-								: "The customer was told. They hadn't paid, so there's nothing to refund."}
+								? 'The customer has been notified and will be refunded in full.'
+								: 'The customer has been notified. No payment was taken.'}
 					</p>
 				</div>
 			)}
@@ -222,7 +230,7 @@ export function OrderInfoCard({ order, isUpdating, onMarkAsComplete, onMarkAsRec
 				>
 					<Clock size={16} />
 					<span className="text-sm">
-						Ready by: <strong>{formattedEstimatedTime}</strong>
+						Estimated ready time: <strong>{formattedEstimatedTime}</strong>
 					</span>
 				</div>
 			)}
@@ -237,7 +245,7 @@ export function OrderInfoCard({ order, isUpdating, onMarkAsComplete, onMarkAsRec
 					}`}
 				>
 					<p className={`text-xs font-semibold mb-1.5 ${t.textSecondary}`}>
-						Customer Comment:
+						Customer comment
 					</p>
 					<p className="text-sm whitespace-pre-wrap">{order.comment}</p>
 				</div>
@@ -246,10 +254,10 @@ export function OrderInfoCard({ order, isUpdating, onMarkAsComplete, onMarkAsRec
 			<div className="flex items-center justify-between">
 				<div>
 					<p className={`text-sm font-medium mb-1 ${t.textSecondary}`}>
-						Total Price
+						Order total
 					</p>
 					<p className={`text-xl font-bold ${t.text}`}>
-						₵{order.totalPrice.toFixed(2)}
+						{order.status === 'PENDING' && !order.totalPrice ? 'To be quoted' : formatCurrency(order.totalPrice)}
 					</p>
 				</div>
 
@@ -257,12 +265,12 @@ export function OrderInfoCard({ order, isUpdating, onMarkAsComplete, onMarkAsRec
 				{showTimeDropdown && (
 					<Card padding="sm" className="flex flex-col gap-2 p-3">
 						<p className={`text-sm font-medium ${t.isDark ? 'text-gray-300' : 'text-gray-700'}`}>
-							Ready in about:
+							Estimated ready time
 						</p>
 						<Select
 							value={selectedTime?.toString() || ''}
 							onChange={(e) => handleTimeSelect(Number(e.target.value))}
-							placeholder="Select time..."
+							placeholder="Select a time"
 							options={TIME_OPTIONS.map((option) => ({
 								value: option.minutes.toString(),
 								label: option.label,
@@ -286,13 +294,13 @@ export function OrderInfoCard({ order, isUpdating, onMarkAsComplete, onMarkAsRec
 								icon={isUpdating ? undefined : Package}
 								className="flex-1 bg-blue-500 hover:bg-blue-600 text-white"
 							>
-								{isUpdating ? 'Updating...' : 'Start order'}
+								{isUpdating ? 'Updating…' : 'Start production'}
 							</Button>
 						</div>
 					</Card>
 				)}
 
-				{/* Accept: starts production (needs a ready-by time) — plus decline for marketplace orders */}
+				{/* Start production (needs a ready-by time) — plus decline for marketplace orders */}
 				{canMarkAsReceived && !showTimeDropdown && (
 					<div className="flex gap-2">
 						{canDecline && (
@@ -306,7 +314,7 @@ export function OrderInfoCard({ order, isUpdating, onMarkAsComplete, onMarkAsRec
 							icon={Package}
 							className="bg-blue-500 hover:bg-blue-600 text-white"
 						>
-							{isUpdating ? 'Updating...' : 'Accept & start'}
+							{isUpdating ? 'Updating…' : 'Start production'}
 						</Button>
 					</div>
 				)}
@@ -319,7 +327,7 @@ export function OrderInfoCard({ order, isUpdating, onMarkAsComplete, onMarkAsRec
 						icon={stage.next === 'OUT_FOR_DELIVERY' ? Truck : Package}
 						className="bg-blue-500 hover:bg-blue-600 text-white"
 					>
-						{isUpdating ? 'Updating...' : stage.label}
+						{isUpdating ? 'Updating…' : stage.label}
 					</Button>
 				)}
 
@@ -331,7 +339,7 @@ export function OrderInfoCard({ order, isUpdating, onMarkAsComplete, onMarkAsRec
 						icon={CheckCircle}
 						className="bg-green-500 hover:bg-green-600 text-white"
 					>
-						{isUpdating ? 'Updating...' : complete.label}
+						{isUpdating ? 'Updating…' : complete.label}
 					</Button>
 				)}
 			</div>

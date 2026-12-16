@@ -168,7 +168,7 @@ export function ClientInfoCard({ client, channel }: ClientInfoCardProps) {
 								: t.isDark ? 'bg-gray-700 text-gray-300 ring-gray-600' : 'bg-gray-100 text-gray-600 ring-gray-200'
 						}`}
 					>
-						{channel === 'marketplace' ? 'Your customer' : 'Via Printdecore'}
+						{channel === 'marketplace' ? 'Marketplace' : 'Printdecore'}
 					</span>
 				)}
 			</div>
