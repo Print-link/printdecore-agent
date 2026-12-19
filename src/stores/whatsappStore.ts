@@ -12,6 +12,8 @@ interface WhatsAppState {
 	/** This browser has linked WhatsApp before and the user hasn't unlinked it */
 	wasLinked: boolean;
 	qrCode: string | null;
+	/** The phone scanned the QR; WhatsApp is finishing the link */
+	isLinking: boolean;
 	error: string | null;
 
 	// Loading states
@@ -69,29 +71,29 @@ const setLinked = (linked: boolean) => {
 export const useWhatsAppStore = create<WhatsAppState>((set, get) => {
 	// Setup event listeners
 	whatsappService.on('qr', (qr) => {
-		set({ qrCode: qr, error: null });
+		set({ qrCode: qr, isLinking: false, error: null });
 	});
 
 	whatsappService.on('status_checked', () => set({ statusKnown: true }));
 
 	whatsappService.on('ready', () => {
 		setLinked(true);
-		set({ isConnected: true, isConnecting: false, qrCode: null, error: null, wasLinked: true, statusKnown: true });
+		set({ isConnected: true, isConnecting: false, isLinking: false, qrCode: null, error: null, wasLinked: true, statusKnown: true });
 		get().loadChats();
 	});
 
 	whatsappService.on('authenticated', () => {
-		set({ error: null });
+		set({ isLinking: true, qrCode: null, error: null });
 	});
 
 	whatsappService.on('auth_failure', (msg) => {
-		set({ isConnected: false, isConnecting: false, error: msg || 'Authentication failed' });
+		set({ isConnected: false, isConnecting: false, isLinking: false, qrCode: null, error: msg || 'Authentication failed' });
 	});
 
 	whatsappService.on('disconnected', (reason?: string) => {
 		// Say why when the backend gave up (e.g. the QR expired)
 		const expired = typeof reason === 'string' && reason.includes('QR code expired');
-		set({ isConnected: false, isConnecting: false, qrCode: null, ...(expired && { error: reason }) });
+		set({ isConnected: false, isConnecting: false, isLinking: false, qrCode: null, ...(expired && { error: reason }) });
 	});
 
 	whatsappService.on('connecting', () => {
@@ -225,6 +227,7 @@ export const useWhatsAppStore = create<WhatsAppState>((set, get) => {
 		statusKnown: false,
 		wasLinked: readLinked(),
 		qrCode: null,
+		isLinking: false,
 		error: null,
 		isSyncingChats: false,
 		isLoadingMessages: false,
@@ -278,6 +281,7 @@ export const useWhatsAppStore = create<WhatsAppState>((set, get) => {
 					wasLinked: false,
 					isConnected: false,
 					isConnecting: false,
+					isLinking: false,
 					qrCode: null,
 					chats: [],
 					messages: new Map(),

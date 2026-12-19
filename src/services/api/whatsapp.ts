@@ -9,7 +9,14 @@ async function disconnectWhatsApp(): Promise<void> {
 	await apiClient.post("/whatsapp/disconnect");
 }
 
-async function getWhatsAppStatus(): Promise<{ connected: boolean; connecting?: boolean; qrCode?: string }> {
+async function getWhatsAppStatus(): Promise<{
+	connected: boolean;
+	connecting?: boolean;
+	/** The phone scanned the QR and WhatsApp is finishing the link */
+	linking?: boolean;
+	syncing?: boolean;
+	qrCode?: string;
+}> {
 	const response = await apiClient.get("/whatsapp/status");
 	return response.data;
 }

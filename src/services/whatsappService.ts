@@ -107,6 +107,7 @@ class WhatsAppService extends EventEmitter {
         // Backend is pairing or reconnecting a linked device — follow it
         this.persistConnectionState(false);
         this.resumePairing(response.qrCode);
+        if (response.linking) this.emit("authenticated");
       } else {
         // Backend says not connected and no QR — correct stale sessionStorage
         if (this.isConnected) {
@@ -209,6 +210,8 @@ class WhatsAppService extends EventEmitter {
         if (response.qrCode && response.qrCode !== this.lastQrCode) {
           this.lastQrCode = response.qrCode;
           this.emit("qr", response.qrCode);
+        } else if (response.linking) {
+          this.emit("authenticated");
         }
 
         pollCount++;
@@ -297,6 +300,12 @@ class WhatsAppService extends EventEmitter {
 
       case "ready":
         this.handleConnected();
+        break;
+
+      case "authenticated":
+        // The phone scanned the code; WhatsApp is finishing the link
+        this.lastQrCode = null;
+        this.emit("authenticated");
         break;
 
       case "new_message": {
@@ -461,6 +470,10 @@ class WhatsAppService extends EventEmitter {
         // SSE connection established — if backend status says connected, restore state
         if (data.status === "connected") {
           this.handleConnected();
+        } else if (data.status === "connecting") {
+          // Joined mid-pairing: follow it (shows the current code, or that it was scanned)
+          this.resumePairing(data.qrCode);
+          if (data.linking) this.emit("authenticated");
         }
         break;
     }

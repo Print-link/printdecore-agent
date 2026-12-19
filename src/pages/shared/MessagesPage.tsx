@@ -1,14 +1,16 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useWhatsAppStore } from '../../stores/whatsappStore';
 import { Search, MessageCircle, Pin, Archive, ArchiveRestore, BellOff, Bell, PinSlash, CheckCircle } from '../../components/icons';
-import { Card, Avatar, EmptyState } from '../../components/ui';
+import { Avatar, EmptyState } from '../../components/ui';
 import { useThemeClasses } from '../../lib/theme';
 import { cn, formatCount } from '../../lib/utils';
 import ConversationView from './messages/ConversationView';
+import ConnectWhatsAppPanel from './messages/ConnectWhatsAppPanel';
 import { ChatListSkeleton, SyncingBanner } from './messages/skeletons';
 import { chatListTime, plainPreview } from './messages/chatDisplay';
 import { formatMoney, onQuotePaid, prefetchChatQuotes } from './messages/useChatQuotes';
 import type { WhatsAppQuote } from '../../services/api/whatsappQuotes';
+import { useToast } from '../../contexts/ToastContext';
 
 type ChatFilter = 'all' | 'unread' | 'archived';
 
@@ -17,6 +19,7 @@ export default function MessagesPage() {
 	const t = useThemeClasses();
 	const {
 		isConnected,
+		isLinking,
 		isSyncingChats,
 		chats,
 		selectedChatId,
@@ -46,6 +49,17 @@ export default function MessagesPage() {
 			loadChats(); // Load once — SSE handles real-time updates
 		}
 	}, [isConnected, loadChats]);
+
+	// Say so when the QR scanned on this page finishes linking
+	const { success } = useToast();
+	const linkedHere = useRef(false);
+	useEffect(() => {
+		if (isLinking) linkedHere.current = true;
+		else if (isConnected && linkedHere.current) {
+			linkedHere.current = false;
+			success('Your chats are loading now.', 'WhatsApp connected');
+		}
+	}, [isLinking, isConnected, success]);
 
 	useEffect(() => {
 		if (selectedChatId) {
@@ -88,19 +102,8 @@ export default function MessagesPage() {
 	const totalUnreadCount = chats.filter(c => !c.isArchived).reduce((sum, chat) => sum + chat.unreadCount, 0);
 	const unreadChats = chats.filter(c => !c.isArchived && c.unreadCount > 0).length;
 
-	if (!isConnected) {
-		return (
-			<div className={cn('h-full flex items-center justify-center', t.surfaceInset)}>
-				<Card className="text-center p-8">
-					<MessageCircle size={48} className={cn('mx-auto mb-4', t.textSecondary)} />
-					<h2 className={cn('text-xl font-semibold mb-2', t.text)}>WhatsApp Not Connected</h2>
-					<p className={cn('text-sm mb-4', t.textSecondary)}>
-						Please connect your WhatsApp account in Settings to start messaging.
-					</p>
-				</Card>
-			</div>
-		);
-	}
+	// Link by QR right here; the inbox takes over as soon as it's connected
+	if (!isConnected) return <ConnectWhatsAppPanel />;
 
 	return (
 		<div className={cn('flex h-full overflow-hidden', t.surfaceInset)}>

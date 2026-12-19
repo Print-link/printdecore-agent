@@ -36,7 +36,7 @@ import { ErrorBoundary } from "../components/shared/ErrorBoundary";
 import { BillingBanner } from "../components/shared/BillingNotices";
 import { ScopeSwitcher } from "../components/shared/ScopeSwitcher";
 import { RequireBranch } from "../components/shared/RequireBranch";
-import { useAutoScope, isBranchOnlyPath } from "../hooks/useBranchScope";
+import { useAutoScope, useMyBranches, isBranchOnlyPath } from "../hooks/useBranchScope";
 import { settlementsApi } from "../services/api/settlements";
 import { useWalkthroughStore } from "../stores/walkthroughStore";
 import { WalkthroughTooltip } from "../components/shared/WalkthroughTooltip";
@@ -99,7 +99,7 @@ export default function AppLayout() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
-  const { currentStep, isActive, startWalkthrough, setStep } =
+  const { currentStep, isActive, startWalkthrough, completeWalkthrough, setStep } =
     useWalkthroughStore();
   const {
     chats,
@@ -153,12 +153,17 @@ export default function AppLayout() {
     settlementData &&
     !settlementData.configured;
 
-  // Start walkthrough on login for managers
+  // Show managers the getting-started guide until they skip or finish it.
+  // It's about setting up a first branch, so a shop that has one is done.
+  const userId = user?.id ? String(user.id) : null;
+  const myBranches = useMyBranches();
+  const branchesKnown = myBranches.isFetched;
+  const hasBranches = hasBranchSelected || (myBranches.data?.length ?? 0) > 0;
   useEffect(() => {
-    if (user && isManager) {
-      startWalkthrough();
-    }
-  }, [user, isManager, startWalkthrough]);
+    if (!userId || !isManager) return;
+    if (hasBranches) completeWalkthrough(userId);
+    else if (branchesKnown) startWalkthrough(userId);
+  }, [userId, isManager, hasBranches, branchesKnown, startWalkthrough, completeWalkthrough]);
 
   // Run WhatsApp status check once when clerk layout mounts (user is authenticated)
   useEffect(() => {
@@ -590,7 +595,9 @@ export default function AppLayout() {
           whatsAppWasLinked &&
           !isConnected &&
           !whatsAppConnecting &&
-          !location.pathname.startsWith("/app/settings/whatsapp") && (
+          !location.pathname.startsWith("/app/settings/whatsapp") &&
+          // Messages has its own connect panel
+          !location.pathname.startsWith("/app/messages") && (
             <div
               role="status"
               className={cn(
