@@ -4,7 +4,7 @@
  * The step after signing up. A new shop owner picks Pay as you go, Basic
  * or Pro before the dashboard opens; until they do, signing in brings
  * them back here. Pay as you go starts at once. Basic and Pro start as a
- * free trial of that plan, with no card: two months for founding shops.
+ * free trial of that plan, with no card: one month for founding shops.
  * Enterprise is agreed per shop, so it is a link to talk to us.
  */
 
@@ -27,10 +27,11 @@ import { Spinner } from "../../components/icons";
 import logoIcon from "../../assets/images/logoIcon.png";
 
 const CONTACT_URL = "https://printdecore.com/en-gh/contact";
-const ON_OFFER: PlanSlug[] = ["starter", "growth", "pro"];
+const ON_OFFER: PlanSlug[] = ["starter", "growth", "enterprise"];
 
 const cedis = (pesewas: number) => (pesewas / 100).toLocaleString("en-GH", { maximumFractionDigits: 2 });
 const count = (n: number) => (n < 0 ? "Unlimited" : n.toLocaleString("en-GH"));
+const months = (n: number) => (n === 1 ? "1 month" : `${n} months`);
 
 export default function ChoosePlanPage() {
 	const t = useThemeClasses();
@@ -124,7 +125,7 @@ export default function ChoosePlanPage() {
 							t.isDark ? "border-amber-500/30 bg-amber-500/10 text-amber-200" : "border-amber-200 bg-amber-50 text-amber-900",
 						)}
 					>
-						As one of our first shops, you get Basic or Pro free for {founding.freeMonths ?? 2} months, then founding prices for a year.
+						As one of our first shops, you get Growth or Enterprise free for {months(founding.freeMonths ?? 1)}, then founding prices for a year.
 					</p>
 				)}
 
@@ -139,8 +140,8 @@ export default function ChoosePlanPage() {
 								key={plan.id}
 								plan={plan}
 								foundingPrices={founding.foundingPricesActive}
-								trialMonths={founding.isFoundingAgent ? founding.freeMonths ?? 2 : null}
-								recommended={plan.slug === "pro"}
+								trialMonths={founding.isFoundingAgent ? founding.freeMonths ?? 1 : null}
+								recommended={plan.slug === "growth"}
 								onChoose={() => setPending(plan)}
 							/>
 						))}
@@ -148,14 +149,14 @@ export default function ChoosePlanPage() {
 				)}
 
 				<p className={cn("mt-10 text-center text-sm", t.textSecondary)}>
-					Several branches, or terms agreed for your business?{" "}
+					Need terms agreed for your business?{" "}
 					<a
 						href={CONTACT_URL}
 						target="_blank"
 						rel="noopener noreferrer"
 						className={cn("font-medium hover:underline", t.isDark ? "text-amber-400" : "text-amber-700")}
 					>
-						Talk to us about Enterprise
+						Talk to us
 					</a>
 				</p>
 			</main>
@@ -197,7 +198,7 @@ function PlanOption({
 		<>
 			<span className="text-[2.75rem] font-semibold leading-none tracking-tight">GHS 0</span>
 			<span className={cn("ml-2 text-sm", t.textSecondary)}>
-				{payAsYouGo ? "a month" : trialMonths ? `for ${trialMonths} months` : "during your trial"}
+				{payAsYouGo ? "a month" : trialMonths ? `for ${months(trialMonths)}` : "during your trial"}
 			</span>
 		</>
 	);
@@ -285,7 +286,7 @@ function PlanOption({
 							: "border border-gray-300 text-gray-900 hover:bg-gray-50",
 				)}
 			>
-				{payAsYouGo ? "Start for free" : `Start ${trialMonths ? `${trialMonths} months` : "trial"} free`}
+				{payAsYouGo ? "Start for free" : `Start ${trialMonths ? months(trialMonths) : "trial"} free`}
 			</button>
 
 			<ul className={cn("mt-7 space-y-3 border-t pt-6 text-sm", t.isDark ? "border-gray-800" : "border-gray-100")}>
@@ -337,7 +338,7 @@ function ConfirmPlanDialog({
 	const [opening, setOpening] = useState(false);
 	const primary = useRef<HTMLButtonElement>(null);
 	const payAsYouGo = plan.slug === "starter";
-	const trialMonths = founding.isFoundingAgent ? founding.freeMonths ?? 2 : null;
+	const trialMonths = founding.isFoundingAgent ? founding.freeMonths ?? 1 : null;
 
 	useEffect(() => {
 		primary.current?.focus();
@@ -369,7 +370,7 @@ function ConfirmPlanDialog({
 			{ label: "Today", value: "GHS 0" },
 			until
 				? { label: "Free until", value: until }
-				: { label: "Free for", value: trialMonths ? `${trialMonths} months` : "your trial period" },
+				: { label: "Free for", value: trialMonths ? months(trialMonths) : "your trial period" },
 			{ label: "Then", value: `GHS ${cedis(monthly)} a month` },
 			{ label: "Card", value: "Not needed" },
 		);
