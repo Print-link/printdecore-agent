@@ -1,11 +1,10 @@
 /**
  * Choose a plan
  *
- * The step after signing up. A new shop owner picks Pay as you go, Basic
- * or Pro before the dashboard opens; until they do, signing in brings
- * them back here. Pay as you go starts at once. Basic and Pro start as a
+ * The step after signing up. A new shop owner picks Starter, Growth
+ * or Enterprise before the dashboard opens; until they do, signing in brings
+ * them back here. Starter starts at once. Growth and Enterprise start as a
  * free trial of that plan, with no card: one month for founding shops.
- * Enterprise is agreed per shop, so it is a link to talk to us.
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -368,10 +367,10 @@ function ConfirmPlanDialog({
 
 	const title = started
 		? payAsYouGo
-			? "You're on Pay as you go"
+			? "You're on Starter"
 			: `Your free trial of ${plan.name} has started`
 		: payAsYouGo
-			? "Start with Pay as you go?"
+			? "Start on Starter?"
 			: `Start your free trial of ${plan.name}?`;
 
 	return (

@@ -86,7 +86,7 @@ export default function PlanGate({ feature, featureLabel, children }: PlanGatePr
           <h2 className={cn("text-lg font-semibold mb-2", t.text)}>{featureLabel} isn't on your plan</h2>
           <p className={cn("text-sm mb-6", t.textSecondary)}>
             {isManager
-              ? `Your plan is ${plan?.name ?? "Pay as you go"}. Choose a plan that includes it to switch it on. Your data stays as it is.`
+              ? `Your plan is ${plan?.name ?? "Starter"}. Choose a plan that includes it to switch it on. Your data stays as it is.`
               : "Your shop's plan doesn't include this. Ask the shop owner to upgrade."}
           </p>
           {isManager && (

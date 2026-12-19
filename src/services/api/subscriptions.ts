@@ -82,8 +82,10 @@ export interface CurrentPlanResponse {
   founding: FoundingStatus;
   /** True until a new shop picks its first plan. Missing on older backends. */
   needsPlan?: boolean;
-  /** Past due: when the shop moves to Pay as you go if still unpaid */
+  /** Past due: when the shop moves to Starter if still unpaid */
   graceEndsAt?: string | null;
+  /** The plan renews from a saved card. False when the shop pays each period (MoMo, bank). */
+  paysByCard?: boolean;
 }
 
 /** What the shop's plan allows, for the owner and staff alike */
@@ -96,15 +98,49 @@ export interface PlanAccess {
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
   graceEndsAt: string | null;
+  /** The plan renews from a saved card. Missing on older backends. */
+  paysByCard?: boolean;
+  billingCycle?: "monthly" | "yearly" | null;
 }
+
+export type PaymentMethod = "momo" | "bank" | "card" | "cash" | "other";
 
 export interface PlanPayment {
   reference: string;
+  /** Missing on older backends */
+  invoiceNumber?: string | null;
+  method?: PaymentMethod | null;
   amount: number;
   currency: string;
   paidAt: string;
   periodEnd: string | null;
   planName: string;
+}
+
+/** What a shop wants printed on its invoices. Every field is optional. */
+export interface BillingProfile {
+  businessName: string | null;
+  taxId: string | null;
+  /** Also gets a copy of every billing email */
+  billingEmail: string | null;
+  address: string | null;
+}
+
+export interface Invoice {
+  invoiceNumber: string;
+  reference: string;
+  amount: number;
+  currency: string;
+  method: PaymentMethod | null;
+  paidAt: string;
+  periodStart: string | null;
+  periodEnd: string | null;
+  billingCycle: "monthly" | "yearly" | null;
+  planName: string;
+  ownerName: string;
+  ownerEmail: string;
+  ownerPhone: string | null;
+  billingDetails: BillingProfile;
 }
 
 export interface SubscribeResponse {
@@ -164,7 +200,7 @@ export const subscriptionApi = {
     return data;
   },
 
-  /** A new shop's first plan: Pay as you go starts at once, Basic and Pro as a free trial */
+  /** A new shop's first plan: Starter starts at once, Growth and Enterprise as a free trial */
   choose: async (planSlug: PlanSlug): Promise<Subscription> => {
     const { data } = await apiClient.post("/subscriptions/choose", { planSlug });
     return data.data;
@@ -175,6 +211,27 @@ export const subscriptionApi = {
     billingCycle: "monthly" | "yearly";
   }): Promise<SubscribeResponse> => {
     const { data } = await apiClient.post("/subscriptions/subscribe", params);
+    return data.data;
+  },
+
+  /** Pay once for a month or a year: mobile money, bank transfer or card. Nothing renews by itself. */
+  payOnce: async (params: { planSlug: PlanSlug; billingCycle: "monthly" | "yearly" }): Promise<SubscribeResponse> => {
+    const { data } = await apiClient.post("/subscriptions/pay", params);
+    return data.data;
+  },
+
+  getBillingProfile: async (): Promise<BillingProfile> => {
+    const { data } = await apiClient.get("/subscriptions/billing-profile");
+    return data.data;
+  },
+
+  saveBillingProfile: async (profile: BillingProfile): Promise<BillingProfile> => {
+    const { data } = await apiClient.put("/subscriptions/billing-profile", profile);
+    return data.data;
+  },
+
+  getInvoice: async (invoiceNumber: string): Promise<Invoice> => {
+    const { data } = await apiClient.get(`/subscriptions/invoices/${encodeURIComponent(invoiceNumber)}`);
     return data.data;
   },
 

@@ -6,13 +6,23 @@
  * price for founding agents, otherwise the yearly saving), the plan's sizes
  * as ruled rows, one full-width button, and the plan's features as chips.
  *
+ * Two ways to pay for a paid plan:
+ *   - Pay each time: mobile money, bank transfer or card, for a month or a
+ *     year. Nothing renews by itself; reminders come 7, 3 and 1 days ahead.
+ *     Paying during a trial keeps its free days; paying early keeps the days
+ *     left.
+ *   - Card that renews: a Paystack subscription, charged each month or year.
+ *
  * Paying opens Paystack; Paystack sends the agent back here with a
  * reference, and the webhook turns the plan on a moment later.
+ *
+ * Also here: the shop's billing details (printed on invoices) and its
+ * payments, each with an invoice at /app/settings/billing/invoices/<number>.
  */
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import {
 	subscriptionApi,
 	NO_FOUNDING,
@@ -25,8 +35,13 @@ import { useThemeClasses } from "../../../lib/theme";
 import { cn } from "../../../lib/utils";
 import { Button, Modal, PageHeader, Section, Skeleton } from "../../../components/ui";
 import { useToast } from "../../../contexts/ToastContext";
+import BillingDetails from "./billing/BillingDetails";
+import InvoiceView from "./billing/InvoiceView";
+import { METHOD_LABEL } from "./billing/methodLabels";
 
 type Cycle = "monthly" | "yearly";
+/** once: pay each time (MoMo, bank, card). card: a card that renews. */
+type PayMethod = "once" | "card";
 
 const CONTACT_URL = "https://printdecore.com/en-gh/contact";
 
@@ -37,17 +52,25 @@ const day = (iso: string) =>
 	new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const amount = (n: number) => (n < 0 ? "Unlimited" : n.toLocaleString("en-GH"));
 
-/** Pay as you go: a commission, no fee */
+/** Starter: a commission, no fee */
 const isCommissionPlan = (p: Plan) => p.priceMonthly === 0 && p.commissionRate > 0;
 
 // ─── Page ────────────────────────────────────────────────────────────
 
 export default function BillingSettings() {
+	const { pathname } = useLocation();
+	const invoice = pathname.match(/\/billing\/invoices\/([^/]+)/)?.[1];
+	if (invoice) return <InvoiceView invoiceNumber={decodeURIComponent(invoice)} />;
+	return <BillingOverview />;
+}
+
+function BillingOverview() {
 	const t = useThemeClasses();
 	const queryClient = useQueryClient();
 	const { success, error: showError, info } = useToast();
 	const [params, setParams] = useSearchParams();
 	const [cycle, setCycle] = useState<Cycle>("monthly");
+	const [method, setMethod] = useState<PayMethod>("once");
 	const [confirm, setConfirm] = useState<
 		{ kind: "start"; plan: Plan } | { kind: "payg" } | null
 	>(null);
@@ -80,6 +103,16 @@ export default function BillingSettings() {
 		return () => timers.forEach(window.clearTimeout);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
+
+	const payOnce = useMutation({
+		mutationFn: (p: { plan: Plan; cycle: Cycle }) =>
+			subscriptionApi.payOnce({ planSlug: p.plan.slug, billingCycle: p.cycle }),
+		onSuccess: (res) => {
+			window.location.href = res.authorizationUrl;
+		},
+		onError: (e: unknown) =>
+			showError(errorMessage(e, "We couldn't open the payment page. Try again.")),
+	});
 
 	const subscribe = useMutation({
 		mutationFn: (plan: Plan) =>
@@ -140,9 +173,20 @@ export default function BillingSettings() {
 	const loading = plansQuery.isLoading || currentQuery.isLoading;
 
 	const choose = (plan: Plan) => {
-		if (current?.isTrialing) setConfirm({ kind: "start", plan });
+		if (method === "once") payOnce.mutate({ plan, cycle });
+		else if (current?.isTrialing) setConfirm({ kind: "start", plan });
 		else subscribe.mutate(plan);
 	};
+	// Pay again for the plan the shop is on, for the same period
+	const payAgain = () => {
+		if (!current) return;
+		payOnce.mutate({ plan: current.plan, cycle: (current.subscription.billingCycle as Cycle) ?? "monthly" });
+	};
+	// An active card plan has to stop renewing before it can be paid another way
+	const cardRenews =
+		!!current?.paysByCard && current.subscription.status === "active" && !current.subscription.cancelAtPeriodEnd;
+	const busyPlanId =
+		(payOnce.isPending && payOnce.variables?.plan.id) || (subscribe.isPending && subscribe.variables?.id) || null;
 
 	return (
 		<Section>
@@ -159,6 +203,8 @@ export default function BillingSettings() {
 						current={current}
 						onUpdateCard={() => updateCard.mutate()}
 						updatingCard={updateCard.isPending}
+						onPayNow={payAgain}
+						paying={payOnce.isPending}
 						onResume={() => resume.mutate()}
 						resuming={resume.isPending}
 					/>
@@ -166,8 +212,18 @@ export default function BillingSettings() {
 
 				<div className="flex flex-wrap items-center justify-between gap-3">
 					<h3 className={cn("text-lg font-semibold", t.text)}>Plans</h3>
-					<CycleSwitch value={cycle} onChange={setCycle} />
+					<div className="flex flex-wrap items-center gap-3">
+						<MethodSwitch value={method} onChange={setMethod} />
+						<CycleSwitch value={cycle} onChange={setCycle} />
+					</div>
 				</div>
+				<p className={cn("-mt-3 text-sm", t.textSecondary)}>
+					{method === "once"
+						? cardRenews
+							? "Your plan renews from your card. To pay with mobile money instead, turn off renewal first (choose Starter), then pay here."
+							: `Pay for ${cycle === "monthly" ? "a month" : "a year"} with mobile money, bank transfer or card. Nothing renews by itself: we remind you before it's due.${current?.isTrialing ? " Paying during your trial keeps your free days." : ""}`
+						: `Your card is charged every ${cycle === "monthly" ? "month" : "year"} until you turn renewal off.`}
+				</p>
 
 				{loading ? (
 					<div className="grid gap-5 [grid-template-columns:repeat(auto-fill,minmax(18.5rem,1fr))]">
@@ -187,7 +243,8 @@ export default function BillingSettings() {
 								plan={plan}
 								cycle={cycle}
 								current={current!}
-								busy={subscribe.isPending && subscribe.variables?.id === plan.id}
+								method={method}
+								busy={busyPlanId === plan.id}
 								onChoose={() => choose(plan)}
 								onPayAsYouGo={() => setConfirm({ kind: "payg" })}
 								onResume={() => resume.mutate()}
@@ -198,14 +255,17 @@ export default function BillingSettings() {
 
 				<Payments payments={paymentsQuery.data ?? []} />
 
+				<BillingDetails />
+
 				<div className={cn("space-y-1 text-xs leading-relaxed", t.textTertiary)}>
 					<p>
-						Monthly and yearly plans are charged to a card through Paystack. You get an email three days before
-						each renewal, and a receipt after it.
+						Payments go through Paystack. Pay each time with mobile money, bank transfer or card, or let a card
+						renew automatically. Either way you get reminders before a payment is due, and a receipt and
+						invoice after it.
 					</p>
 					<p>
-						If a payment doesn't go through, your plan keeps working for a few days while you update your card.
-						Cancelling stops renewal; your plan stays until the end of the period you've paid for.
+						If a payment is late, your plan keeps working for a few days. If it still isn't paid, your shop moves
+						to Starter: nothing is locked away, your orders keep coming in, and you can pay again any time.
 					</p>
 					<p>
 						Order counts show what a plan is sized for. Your customers can always order, even past the
@@ -236,7 +296,7 @@ export default function BillingSettings() {
 			)}
 
 			{confirm?.kind === "payg" && current && (
-				<Modal open onClose={() => setConfirm(null)} title="Move to Pay as you go?">
+				<Modal open onClose={() => setConfirm(null)} title="Move to Starter?">
 					<p className={cn("text-sm leading-relaxed", t.textSecondary)}>
 						You keep {current.plan.name} until the end of this billing period
 						{current.subscription.currentPeriodEnd
@@ -249,7 +309,7 @@ export default function BillingSettings() {
 							Keep {current.plan.name}
 						</Button>
 						<Button loading={cancel.isPending} onClick={() => cancel.mutate()}>
-							Move to Pay as you go
+							Move to Starter
 						</Button>
 					</div>
 				</Modal>
@@ -264,17 +324,23 @@ function CurrentPlanBanner({
 	current,
 	onUpdateCard,
 	updatingCard,
+	onPayNow,
+	paying,
 	onResume,
 	resuming,
 }: {
 	current: CurrentPlanResponse;
 	onUpdateCard: () => void;
 	updatingCard: boolean;
+	onPayNow: () => void;
+	paying: boolean;
 	onResume: () => void;
 	resuming: boolean;
 }) {
 	const t = useThemeClasses();
 	const { plan, subscription: sub, isTrialing, daysRemaining, founding } = current;
+	const byCard = current.paysByCard ?? !!sub.paystackSubscriptionCode;
+	const period = sub.billingCycle === "yearly" ? "year" : "month";
 
 	let status: ReactNode;
 	if (isTrialing && sub.trialEndsAt) {
@@ -287,11 +353,25 @@ function CurrentPlanBanner({
 				)}
 			</>
 		);
+	} else if (sub.status === "past_due" && !byCard) {
+		status = (
+			<>
+				Your payment is due.{" "}
+				{current.graceEndsAt ? (
+					<>
+						Pay by <strong className={t.text}>{day(current.graceEndsAt)}</strong> to keep {plan.name}; after that your
+						shop moves to Starter.
+					</>
+				) : (
+					<>Pay to keep {plan.name}.</>
+				)}
+			</>
+		);
 	} else if (sub.status === "past_due") {
 		status = current.graceEndsAt ? (
 			<>
 				Your last payment didn't go through. Update your card by <strong className={t.text}>{day(current.graceEndsAt)}</strong>{" "}
-				to keep {plan.name}; after that your shop moves to Pay as you go.
+				to keep {plan.name}; after that your shop moves to Starter.
 			</>
 		) : (
 			<>Your last payment didn't go through. Update your card to keep {plan.name}.</>
@@ -300,7 +380,15 @@ function CurrentPlanBanner({
 		status = (
 			<>
 				Renewal is off. {plan.name} is yours until <strong className={t.text}>{day(sub.currentPeriodEnd)}</strong>, then
-				you're on Pay as you go.
+				you're on Starter.
+			</>
+		);
+	} else if (sub.status === "active" && sub.currentPeriodEnd && !byCard) {
+		status = (
+			<>
+				Paid until <strong className={t.text}>{day(sub.currentPeriodEnd)}</strong>. Nothing renews by itself: we'll
+				remind you before then, and paying early keeps the days you have left.
+				{sub.isFounding && " You're paying the founding price."}
 			</>
 		);
 	} else if (sub.status === "active" && sub.currentPeriodEnd) {
@@ -311,7 +399,7 @@ function CurrentPlanBanner({
 			</>
 		);
 	} else if (sub.status === "cancelled" && sub.currentPeriodEnd) {
-		status = <>Ends {day(sub.currentPeriodEnd)}. After that you're on Pay as you go.</>;
+		status = <>Ends {day(sub.currentPeriodEnd)}. After that you're on Starter.</>;
 	} else {
 		status = (
 			<>
@@ -339,9 +427,19 @@ function CurrentPlanBanner({
 				</div>
 				<p className={cn("mt-1 text-sm leading-relaxed", t.textSecondary)}>{status}</p>
 			</div>
-			{sub.status === "past_due" && (
+			{sub.status === "past_due" && byCard && (
 				<Button onClick={onUpdateCard} loading={updatingCard}>
 					Update card
+				</Button>
+			)}
+			{sub.status === "past_due" && !byCard && (
+				<Button onClick={onPayNow} loading={paying}>
+					Pay now
+				</Button>
+			)}
+			{sub.status === "active" && !byCard && sub.billingCycle && (
+				<Button variant="secondary" onClick={onPayNow} loading={paying}>
+					Pay for next {period}
 				</Button>
 			)}
 			{sub.status === "active" && sub.cancelAtPeriodEnd && (
@@ -349,7 +447,7 @@ function CurrentPlanBanner({
 					Keep {plan.name}
 				</Button>
 			)}
-			{sub.status === "active" && !sub.cancelAtPeriodEnd && sub.billingCycle && (
+			{sub.status === "active" && byCard && !sub.cancelAtPeriodEnd && sub.billingCycle && (
 				<Button variant="secondary" onClick={onUpdateCard} loading={updatingCard}>
 					Change card
 				</Button>
@@ -390,12 +488,47 @@ function CycleSwitch({ value, onChange }: { value: Cycle; onChange: (c: Cycle) =
 	);
 }
 
+function MethodSwitch({ value, onChange }: { value: PayMethod; onChange: (m: PayMethod) => void }) {
+	const t = useThemeClasses();
+	const options: Array<[PayMethod, string]> = [
+		["once", "Pay each time · MoMo, bank, card"],
+		["card", "Card that renews"],
+	];
+	return (
+		<div
+			role="radiogroup"
+			aria-label="How you pay"
+			className={cn("inline-flex rounded-lg p-1", t.isDark ? "bg-gray-800" : "bg-gray-100")}
+		>
+			{options.map(([m, label]) => (
+				<button
+					key={m}
+					role="radio"
+					aria-checked={value === m}
+					onClick={() => onChange(m)}
+					className={cn(
+						"rounded-md px-4 py-1.5 text-sm font-semibold transition-colors",
+						value === m
+							? t.isDark
+								? "bg-gray-700 text-white shadow-sm"
+								: "bg-white text-gray-900 shadow-sm"
+							: t.textSecondary,
+					)}
+				>
+					{label}
+				</button>
+			))}
+		</div>
+	);
+}
+
 // ─── A plan ──────────────────────────────────────────────────────────
 
 function PlanCard({
 	plan,
 	cycle,
 	current,
+	method,
 	busy,
 	onChoose,
 	onPayAsYouGo,
@@ -404,6 +537,7 @@ function PlanCard({
 	plan: Plan;
 	cycle: Cycle;
 	current: CurrentPlanResponse;
+	method: PayMethod;
 	busy: boolean;
 	onChoose: () => void;
 	onPayAsYouGo: () => void;
@@ -472,12 +606,18 @@ function PlanCard({
 		else if (current.isTrialing) action = { label: "Your plan after the trial", disabled: true };
 		else if (current.subscription.cancelAtPeriodEnd)
 			action = { label: "Starts when your plan ends", disabled: true };
-		else action = { label: "Move to Pay as you go", onClick: onPayAsYouGo };
-	} else if (isCurrent && current.isTrialing) action = { label: "On your free trial", disabled: true };
+		else action = { label: "Move to Starter", onClick: onPayAsYouGo };
+	} else if (isCurrent && current.isTrialing)
+		action = method === "once" ? { label: "Pay now, keep free days", onClick: onChoose } : { label: "On your free trial", disabled: true };
 	else if (isCurrent && current.subscription.cancelAtPeriodEnd)
-		action = { label: `Keep ${plan.name}`, onClick: onResume };
+		action = method === "once" ? { label: `Pay for ${plan.name}`, onClick: onChoose } : { label: `Keep ${plan.name}`, onClick: onResume };
+	else if (isCurrent && !current.paysByCard && method === "once")
+		action = {
+			label: current.subscription.status === "past_due" ? "Pay now" : `Pay for another ${cycle === "monthly" ? "month" : "year"}`,
+			onClick: onChoose,
+		};
 	else if (isCurrent) action = { label: "Current plan", disabled: true };
-	else action = { label: "Choose plan", onClick: onChoose };
+	else action = { label: method === "once" ? `Pay for ${cycle === "monthly" ? "a month" : "a year"}` : "Choose plan", onClick: onChoose };
 
 	const buttonClass = cn(
 		"flex h-12 w-full items-center justify-center rounded-md text-[0.9375rem] font-bold uppercase tracking-wide transition-colors",
@@ -601,7 +741,8 @@ function Payments({ payments }: { payments: PlanPayment[] }) {
 							<th className="px-4 py-2.5 font-medium">Plan</th>
 							<th className="px-4 py-2.5 font-medium">Covers until</th>
 							<th className="px-4 py-2.5 text-right font-medium">Amount</th>
-							<th className="px-4 py-2.5 font-medium">Reference</th>
+							<th className="px-4 py-2.5 font-medium">Paid by</th>
+							<th className="px-4 py-2.5 font-medium">Invoice</th>
 						</tr>
 					</thead>
 					<tbody className={cn("divide-y", t.isDark ? "divide-gray-700" : "divide-gray-100")}>
@@ -611,7 +752,19 @@ function Payments({ payments }: { payments: PlanPayment[] }) {
 								<td className="px-4 py-2.5">{p.planName}</td>
 								<td className="whitespace-nowrap px-4 py-2.5">{p.periodEnd ? day(p.periodEnd) : "—"}</td>
 								<td className="whitespace-nowrap px-4 py-2.5 text-right font-medium tabular-nums">{ghs(p.amount)}</td>
-								<td className={cn("px-4 py-2.5 font-mono text-xs", t.textTertiary)}>{p.reference}</td>
+								<td className="whitespace-nowrap px-4 py-2.5">{p.method ? METHOD_LABEL[p.method] : "Card"}</td>
+								<td className="whitespace-nowrap px-4 py-2.5">
+									{p.invoiceNumber ? (
+										<Link
+											to={`/app/settings/billing/invoices/${encodeURIComponent(p.invoiceNumber)}`}
+											className="font-mono text-xs font-semibold text-amber-600 hover:underline"
+										>
+											{p.invoiceNumber}
+										</Link>
+									) : (
+										<span className={cn("font-mono text-xs", t.textTertiary)}>{p.reference}</span>
+									)}
+								</td>
 							</tr>
 						))}
 					</tbody>

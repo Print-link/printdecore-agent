@@ -6,7 +6,10 @@
  *                    the owner).
  * BillingBanner      a strip above every page for the shop owner when billing
  *                    needs attention: a trial ending within a week, a missed
- *                    payment, or a plan that won't renew.
+ *                    payment, a plan paid by MoMo or bank that's due within a
+ *                    week, or a plan that won't renew. Shops that pay each
+ *                    period get "Pay now" (straight to Paystack); card plans
+ *                    get "Update card".
  */
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -62,6 +65,13 @@ export function BillingBanner() {
     onSuccess: (res) => window.open(res.url, "_blank", "noopener"),
     onError: () => navigate(BILLING_PATH),
   });
+  const payNow = useMutation({
+    mutationFn: subscriptionApi.payOnce,
+    onSuccess: (res) => {
+      window.location.href = res.authorizationUrl;
+    },
+    onError: () => navigate(BILLING_PATH),
+  });
   const resume = useMutation({
     mutationFn: subscriptionApi.resume,
     onSuccess: (res) => {
@@ -77,7 +87,21 @@ export function BillingBanner() {
 
   let notice: { id: string; tone: "warn" | "info"; text: string; action: string; onAction: () => void; busy?: boolean } | null =
     null;
-  if (a.status === "past_due") {
+  const byCard = a.paysByCard ?? true;
+  const payAgain = () => payNow.mutate({ planSlug: a.plan.slug, billingCycle: a.billingCycle ?? "monthly" });
+  const daysToEnd = a.currentPeriodEnd ? Math.ceil((new Date(a.currentPeriodEnd).getTime() - Date.now()) / 86_400_000) : null;
+  if (a.status === "past_due" && !byCard) {
+    notice = {
+      id: "past_due",
+      tone: "warn",
+      text: a.graceEndsAt
+        ? `Your ${a.plan.name} payment is due. Pay by ${day(a.graceEndsAt)} to keep your plan.`
+        : `Your ${a.plan.name} payment is due. Pay now to keep your plan.`,
+      action: "Pay now",
+      onAction: payAgain,
+      busy: payNow.isPending,
+    };
+  } else if (a.status === "past_due") {
     notice = {
       id: "past_due",
       tone: "warn",
@@ -94,16 +118,28 @@ export function BillingBanner() {
       tone: a.daysRemaining <= 1 ? "warn" : "info",
       text:
         a.daysRemaining <= 1
-          ? `Your ${a.plan.name} trial ends tomorrow. Choose a plan to keep it.`
-          : `Your ${a.plan.name} trial ends in ${a.daysRemaining} days. Choose a plan to keep it.`,
-      action: "Choose a plan",
+          ? `Your ${a.plan.name} trial ends tomorrow. Pay with mobile money, bank or card to keep it.`
+          : `Your ${a.plan.name} trial ends in ${a.daysRemaining} days. Pay now to keep it; you keep your free days.`,
+      action: "Keep my plan",
       onAction: () => navigate(BILLING_PATH),
+    };
+  } else if (a.status === "active" && !byCard && !a.cancelAtPeriodEnd && a.currentPeriodEnd && daysToEnd != null && daysToEnd <= 7) {
+    notice = {
+      id: `due_${daysToEnd}`,
+      tone: daysToEnd <= 1 ? "warn" : "info",
+      text:
+        daysToEnd <= 1
+          ? `Your ${a.plan.name} plan is paid until ${day(a.currentPeriodEnd)}. Pay now to keep it without a break.`
+          : `Your ${a.plan.name} plan is due on ${day(a.currentPeriodEnd)}. Paying early keeps the days you have left.`,
+      action: "Pay now",
+      onAction: payAgain,
+      busy: payNow.isPending,
     };
   } else if (a.cancelAtPeriodEnd && a.currentPeriodEnd) {
     notice = {
       id: "cancelling",
       tone: "info",
-      text: `Your ${a.plan.name} plan won't renew. It ends on ${day(a.currentPeriodEnd)}, then you're on Pay as you go.`,
+      text: `Your ${a.plan.name} plan won't renew. It ends on ${day(a.currentPeriodEnd)}, then you're on Starter.`,
       action: "Keep my plan",
       onAction: () => resume.mutate(),
       busy: resume.isPending,
