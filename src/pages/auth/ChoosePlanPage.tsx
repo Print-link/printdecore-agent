@@ -118,16 +118,6 @@ export default function ChoosePlanPage() {
 					</p>
 				</div>
 
-				{founding.isFoundingAgent && (
-					<p
-						className={cn(
-							"mx-auto mt-8 max-w-2xl rounded-md border px-4 py-3 text-center text-sm",
-							t.isDark ? "border-amber-500/30 bg-amber-500/10 text-amber-200" : "border-amber-200 bg-amber-50 text-amber-900",
-						)}
-					>
-						As one of our first shops, you get Growth or Enterprise free for {months(founding.freeMonths ?? 1)}, then founding prices for a year.
-					</p>
-				)}
 
 				{loading ? (
 					<div className="flex justify-center py-24">
