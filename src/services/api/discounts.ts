@@ -34,6 +34,27 @@ export interface DiscountValidation {
 	finalTotal: number;
 }
 
+/** A code Printdecore set up for one branch, and pays for */
+export interface ShopPromo {
+	id: string;
+	code: string;
+	/** "Up to GHS 20 off" */
+	offer: string;
+	minOrderAmount: number | null;
+	expiresAt: string | null;
+}
+
+async function getShopPromos(branchId: string): Promise<ShopPromo[]> {
+	const response = await apiClient.get(`/discounts/branch/${branchId}/promos`);
+	return response.data.data || [];
+}
+
+/** The designed promo, one A4 page */
+async function getPromoPdf(branchId: string, id: string): Promise<Blob> {
+	const response = await apiClient.get(`/discounts/branch/${branchId}/${id}/promo.pdf`, { responseType: "blob" });
+	return response.data;
+}
+
 async function getDiscounts(): Promise<Discount[]> {
 	const response = await apiClient.get("/discounts");
 	return response.data.data || [];
@@ -85,6 +106,8 @@ async function assignDiscount(
 }
 
 export const discountApi = {
+	getShopPromos,
+	getPromoPdf,
 	getDiscounts,
 	getDiscount,
 	createDiscount,

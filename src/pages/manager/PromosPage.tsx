@@ -17,6 +17,7 @@ import { Plus, Receipt, TrendingUp } from "../../components/icons";
 import { useToast } from "../../contexts/ToastContext";
 import { useAuthStore } from "../../stores/authStore";
 import { apiService } from "../../services/api";
+import { PrintdecorePromos } from "./promos/PrintdecorePromos";
 
 const TYPE_COLORS: Record<string, "blue" | "green"> = {
 	percentage: "blue",
@@ -223,6 +224,8 @@ export default function PromosPage() {
 					</div>
 				</Card>
 			</div>
+
+			<PrintdecorePromos branches={branches} />
 
 			{/* My Promos */}
 			<Card>

@@ -10,6 +10,7 @@ import { useMyBranches, useSwitchBranch } from "../../hooks/useBranchScope";
 import { getVendorHome, type HomePeriod, type VendorHome, type Compared, type PipelineStage } from "../../services/api/vendorHome";
 import { JobOffersPanel } from "../../components/shared/job-offers";
 import { SetupCard, SetupEmpty } from "../../components/shared/SetupEmpty";
+import { NewPromoAlert } from "../../components/shared/NewPromoAlert";
 import { useShopSetup } from "../../hooks/useShopSetup";
 import { StatusBadge } from "../../components/ui";
 import {
@@ -130,6 +131,8 @@ export default function HomePage() {
           {new Date().toLocaleDateString("en-GH", { weekday: "long", day: "numeric", month: "long" })}
         </p>
       </header>
+
+      {isManager && <NewPromoAlert />}
 
       {step === "branch" || (step && quiet) ? (
         <div className={cn("rounded-xl", t.surface)}>

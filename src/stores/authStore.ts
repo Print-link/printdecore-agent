@@ -5,6 +5,7 @@ import { apiService } from '../services/api';
 import { queryClient } from '../lib/queryClient';
 import { whatsappService } from '../services/whatsappService';
 import { WALKTHROUGH_DONE_PREFIX } from './walkthroughStore';
+import { SEEN_PROMOS_PREFIX } from '../lib/seenPromos';
 
 interface AuthState {
   user: User | null;
@@ -145,7 +146,7 @@ export const useAuthStore = create<AuthState & AuthActions>()(
 					if (typeof window !== "undefined" && window.localStorage) {
 						const store = window.localStorage;
 						const kept = Object.keys(store)
-							.filter((key) => key.startsWith(WALKTHROUGH_DONE_PREFIX))
+							.filter((key) => key.startsWith(WALKTHROUGH_DONE_PREFIX) || key.startsWith(SEEN_PROMOS_PREFIX))
 							.map((key) => [key, store.getItem(key)] as const);
 						store.clear();
 						for (const [key, value] of kept) if (value !== null) store.setItem(key, value);
