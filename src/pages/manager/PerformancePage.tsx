@@ -1,10 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useThemeClasses } from "../../lib/theme";
 import { cn, formatCurrency } from "../../lib/utils";
-import { Card, PageHeader,} from "../../components/ui";
+import { Card, PageHeader, EmptyState } from "../../components/ui";
 import { TrendingUp, Star, Users, ShoppingBag } from "../../components/icons";
 import { apiClient } from "../../services/api/client";
-import { PageEmpty } from "../../components/shared/SetupEmpty";
 
 interface BranchPerformance {
   branchId: string;
@@ -256,10 +255,10 @@ export default function PerformancePage() {
           ))}
         </div>
       ) : branches.length === 0 ? (
-        <PageEmpty
-          art="reports"
-          title="No scores yet"
-          description="Scores are worked out every week."
+        <EmptyState
+          icon={TrendingUp}
+          title="No performance data yet"
+          description="Performance scores are calculated weekly. Check back after the first analysis runs."
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

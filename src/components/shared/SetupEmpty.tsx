@@ -31,12 +31,15 @@ export function SetupEmpty({
   step,
   secondary,
   size = "lg",
+  plain = false,
   className,
 }: {
   step: SetupStep;
   /** A quieter second way to do it, under the button */
   secondary?: ReactNode;
   size?: "md" | "lg";
+  /** Words and button only, for pages that aren't a main one */
+  plain?: boolean;
   className?: string;
 }) {
   const go = useGoToStep();
@@ -46,17 +49,17 @@ export function SetupEmpty({
   // Which branch only matters when there are several
   const branchName = (branches?.length ?? 0) > 1 ? branches?.find((b) => b.id === branchId)?.name : undefined;
 
-  if (!canDo) return <EmptyState art={step} size={size} title={s.staffTitle} description={s.staffDescription} className={className} />;
+  if (!canDo) return <EmptyState art={plain ? undefined : step} size={plain ? "md" : size} title={s.staffTitle} description={s.staffDescription} className={className} />;
   return (
     <EmptyState
-      art={step}
-      size={size}
-      eyebrow={<SetupProgress step={step} branchName={branchName} />}
+      art={plain ? undefined : step}
+      size={plain ? "md" : size}
+      eyebrow={!plain && <SetupProgress step={step} branchName={branchName} />}
       title={s.title}
       description={s.description}
       action={
         <div className="flex flex-col items-center gap-3">
-          <Button id={SETUP_ACTION_ID} size="lg" onClick={() => go(step)}>
+          <Button id={SETUP_ACTION_ID} size={plain ? "md" : "lg"} onClick={() => go(step)}>
             {s.action}
           </Button>
           {secondary}

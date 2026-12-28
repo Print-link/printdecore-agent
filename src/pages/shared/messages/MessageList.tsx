@@ -106,7 +106,7 @@ export default function MessageList({
         {isLoading && chatMessages.length === 0 ? (
           <MessagesSkeleton />
         ) : chatMessages.length === 0 ? (
-          <EmptyState art="messages" title="No messages yet" />
+          <EmptyState title="No messages yet" />
         ) : (
           <div className="mx-auto max-w-4xl">
             {days.map((day) => (

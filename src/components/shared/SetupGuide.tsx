@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
 import { SETUP_STEPS, useGoToStep, useShopSetup, type SetupStep } from '../../hooks/useShopSetup';
-import { MENU_BUTTON_ID, SETUP, SETUP_ACTION_ID, SETUP_NAV_ID } from '../../lib/shopSetup';
+import { MENU_BUTTON_ID, isMainPage, SETUP, SETUP_ACTION_ID, SETUP_NAV_ID } from '../../lib/shopSetup';
 import { useAuthStore } from '../../stores/authStore';
 import { useWalkthroughStore } from '../../stores/walkthroughStore';
 import { WalkthroughTooltip } from './WalkthroughTooltip';
@@ -30,8 +30,8 @@ export function SetupGuide() {
   }, [userId, step, closeStep]);
 
   if (!userId || !step || !canDo || isClosed(userId, step)) return null;
-  // Already filling it in
-  if (pathname === '/app/branches/create' || (step === 'payment' && pathname === STEP_PAGE.payment)) return null;
+  // Not where it would interrupt: a smaller page, or the form for the step itself
+  if (!isMainPage(pathname) || pathname === '/app/branches/create') return null;
 
   const s = SETUP[step];
   return (

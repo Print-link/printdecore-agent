@@ -34,7 +34,6 @@ import { usePermissions } from "../../hooks/usePermissions";
 import type { SavedReport } from "../../types/reports";
 import ReportBuilder from "./reports/ReportBuilder";
 import { REPORT_TEMPLATES, errorMessage, presetLabel, type ReportTemplate } from "./reports/reportConfig";
-import { PageEmpty } from "../../components/shared/SetupEmpty";
 
 const TEMPLATE_ICONS: Record<ReportTemplate["icon"], typeof TrendingUp> = {
 	trend: TrendingUp,
@@ -155,8 +154,10 @@ function ReportsLibrary() {
 				{savedQuery.isLoading ? (
 					<div className={cn("rounded-2xl border h-32 animate-pulse", card)} />
 				) : reports.length === 0 ? (
-					<div className={cn("rounded-2xl border", card)}>
-						<PageEmpty art="reports" title="No saved reports yet" description="Open a template below and save it to keep it here." />
+					<div className={cn("rounded-2xl border border-dashed px-6 py-8 text-center", t.isDark ? "border-gray-700" : "border-gray-300")}>
+						<FileText size={28} className={cn("mx-auto", t.textTertiary)} />
+						<p className={cn("mt-2 text-sm font-medium", t.text)}>No saved reports yet</p>
+						<p className={cn("mt-1 text-sm", t.textSecondary)}>Open a template below, adjust it, and press Save to keep it here.</p>
 					</div>
 				) : visible.length === 0 ? (
 					<p className={cn("text-sm py-6 text-center", t.textSecondary)}>No reports match.</p>

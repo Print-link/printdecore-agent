@@ -6,12 +6,11 @@ import { cn } from '../../lib/utils';
 import { useToast } from '../../contexts/ToastContext';
 import { apiService } from '../../services/api';
 import { Users, Shield, Mail, Plus, Search, UserCheck, UserX, Key, Trash2 } from '../../components/icons';
-import { Card, PageHeader, Button, Badge, Tabs, Avatar, StatusBadge } from '../../components/ui';
+import { Card, PageHeader, Button, Badge, Tabs, Avatar, EmptyState, StatusBadge } from '../../components/ui';
 import { UserTableSkeleton, CategoryGridSkeleton, TableSkeleton } from '../../components/ui/skeletons';
 import InviteUserModal from '../../components/user-management/InviteUserModal';
 import RoleFormModal from '../../components/user-management/RoleFormModal';
 import type { Role, ManagedUser } from '../../types';
-import { PageEmpty } from '../../components/shared/SetupEmpty';
 
 type Tab = 'users' | 'roles' | 'invitations';
 
@@ -147,7 +146,7 @@ export default function UserManagementGlobalPage() {
           {usersLoading ? (
             <UserTableSkeleton />
           ) : users.length === 0 ? (
-            <Card><PageEmpty art="team" title="No staff yet" description="Invite people to work in your shop." /></Card>
+            <Card><EmptyState icon={Users} title="No users found" /></Card>
           ) : (
             <Card padding="none" className="!rounded-lg overflow-hidden">
               <table className="w-full">
@@ -198,7 +197,7 @@ export default function UserManagementGlobalPage() {
           {rolesLoading ? (
             <CategoryGridSkeleton count={3} />
           ) : roles.length === 0 ? (
-            <Card><PageEmpty art="roles" title="No custom roles yet" description="Create a role to choose what staff can do." /></Card>
+            <Card><EmptyState icon={Shield} title="No custom roles yet" description="Create one to define permission sets." /></Card>
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
               {roles.map((role: any) => (
@@ -239,7 +238,7 @@ export default function UserManagementGlobalPage() {
           {invitationsLoading ? (
             <TableSkeleton rows={3} cols={4} />
           ) : invitations.length === 0 ? (
-            <Card><PageEmpty art="invitations" title="No invitations yet" description="Invitations you send show up here." /></Card>
+            <Card><EmptyState icon={Mail} title="No invitations sent yet" /></Card>
           ) : (
             <Card padding="none" className="!rounded-lg overflow-hidden">
               <table className="w-full">

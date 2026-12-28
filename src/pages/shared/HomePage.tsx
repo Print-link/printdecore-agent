@@ -10,9 +10,8 @@ import { useMyBranches, useSwitchBranch } from "../../hooks/useBranchScope";
 import { getVendorHome, type HomePeriod, type VendorHome, type Compared, type PipelineStage } from "../../services/api/vendorHome";
 import { JobOffersPanel } from "../../components/shared/job-offers";
 import { SetupCard, SetupEmpty } from "../../components/shared/SetupEmpty";
-import type { ArtName } from "../../components/shared/Illustration";
 import { useShopSetup } from "../../hooks/useShopSetup";
-import { EmptyState, StatusBadge } from "../../components/ui";
+import { StatusBadge } from "../../components/ui";
 import {
   ArrowRight,
   CheckCircle,
@@ -611,7 +610,7 @@ function SalesTrend({ data }: { data: VendorHome }) {
   const grid = t.isDark ? "#374151" : "#f3f4f6";
   const axis = t.isDark ? "#9ca3af" : "#6b7280";
   const any = data.series.some((s) => s.sales > 0 || s.orders > 0);
-  if (!any) return <Empty art="reports" text="No sales in this period yet" />;
+  if (!any) return <Empty text="No sales in this period yet" />;
   return (
     <ResponsiveContainer width="100%" height="100%">
       <AreaChart data={data.series} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
@@ -655,8 +654,8 @@ function TopProducts({ data }: { data: VendorHome }) {
   const max = Math.max(...data.topProducts.map((p) => p.sales), 1);
   if (!data.topProducts.length) {
     return (
-      <div className="lg:h-52 mt-2">
-        <Empty art="services" text="No best sellers yet" />
+      <div className="h-32 lg:h-52 mt-2">
+        <Empty text="No best sellers yet" />
       </div>
     );
   }
@@ -788,14 +787,21 @@ function RecentOrders({
           </table>
         </div>
       ) : (
-        <Empty art="orders" text="No orders yet" />
+        <div className="h-40 p-5">
+          <Empty text="No orders yet" />
+        </div>
       )}
     </Panel>
   );
 }
 
-function Empty({ art, text }: { art: ArtName; text: string }) {
-  return <EmptyState art={art} size="sm" title={text} className="h-full" />;
+function Empty({ text }: { text: string }) {
+  const t = useThemeClasses();
+  return (
+    <div className={cn("h-full flex items-center justify-center rounded-lg border border-dashed text-sm text-center px-4", t.border, t.textTertiary)}>
+      {text}
+    </div>
+  );
 }
 
 function HomeSkeleton() {
