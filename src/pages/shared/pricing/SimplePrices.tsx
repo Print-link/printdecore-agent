@@ -6,9 +6,11 @@ import { ChevronDown, Plus, Trash2 } from "../../../components/icons";
 import { Tooltip } from "../../../components/shared/Tooltip";
 import { UNIT_LABEL, type PriceEntry, type PriceModifier, type ProductDefinition } from "../../../services/api/shopPricing";
 import { Block } from "./parts";
+import { isBase, matchLabel } from "./priceHelpers";
+import { PriceInput } from "./PriceInput";
+import { PriceTable } from "./PriceTable";
 
-const blankEntry = (match: Record<string, string> = {}): PriceEntry => ({ match, unitPrice: 0, breaks: [], breakBasis: "quantity", setupFee: 0, minimumCharge: 0 });
-const isBase = (e: PriceEntry) => Object.keys(e.match ?? {}).length === 0;
+const blankEntry = (): PriceEntry => ({ match: {}, unitPrice: 0, breaks: [], breakBasis: "quantity", setupFee: 0, minimumCharge: 0 });
 const breaksText = (e: PriceEntry) => e.breaks.map((b) => `${b.min}:${b.unitPrice}`).join("; ");
 const parseBreaks = (s: string) => {
   if (!s.trim()) return [];
@@ -41,7 +43,7 @@ const TIPS = {
 
 /**
  * A service's prices, kept simple: one price per unit, and — only if some
- * options cost differently — a small table of those. Bulk prices, setup fees,
+ * options change it — a table with every combination once. Bulk prices, setup fees,
  * minimums, option extras and rules wait under "More pricing options".
  */
 export function SimplePrices({
@@ -68,8 +70,7 @@ export function SimplePrices({
   const paged = product.pricingUnit === "side" || product.pricingUnit === "sheet";
 
   const baseIndex = entries.findIndex(isBase);
-  const combos = entries.map((e, i) => ({ e, i })).filter(({ e }) => !isBase(e));
-  const [showTable, setShowTable] = useState(combos.length > 0);
+  const combos = entries.filter((e) => !isBase(e));
   const hasMore = entries.some((e) => e.breaks.length || e.setupFee || e.minimumCharge) || modifiers.length > 0;
   const [showMore, setShowMore] = useState(hasMore);
   /** Bulk prices as typed, per row, until they parse */
@@ -78,18 +79,21 @@ export function SimplePrices({
   const setEntries = (next: PriceEntry[]) => onChange({ entries: next, modifiers });
   const setEntry = (i: number, e: PriceEntry) => setEntries(entries.map((x, j) => (j === i ? e : x)));
   const setModifiers = (next: PriceModifier[]) => onChange({ entries, modifiers: next });
-  const removeEntry = (i: number) => {
-    setEntries(entries.filter((_, j) => j !== i));
-    setBreakDrafts({});
-  };
+  /** Which price the bulk, setup and minimum boxes are for */
+  const [detailFor, setDetailFor] = useState(0);
+  const detailIndex = Math.min(detailFor, entries.length - 1);
+  const detail = entries[detailIndex];
 
   const setBase = (price: number) => {
-    if (baseIndex >= 0) setEntry(baseIndex, { ...entries[baseIndex], unitPrice: price });
-    else setEntries([{ ...blankEntry(), unitPrice: price }, ...entries]);
+    const base = entries[baseIndex];
+    if (!base) return price > 0 ? setEntries([{ ...blankEntry(), unitPrice: price }, ...entries]) : undefined;
+    // Cleared: gone, unless it carries bulk prices or fees
+    if (!(price > 0) && !base.breaks.length && !base.setupFee && !base.minimumCharge) return setEntries(entries.filter((e) => e !== base));
+    setEntry(baseIndex, { ...base, unitPrice: price });
   };
 
   const moreFields = (e: PriceEntry, i: number) =>
-    showMore && (
+    (
       <div className="flex flex-wrap gap-2 mt-2">
         <label className="text-xs flex-1 min-w-[180px]">
           <span className={cn(t.textSecondary, "inline-flex items-center gap-1")}>
@@ -133,85 +137,13 @@ export function SimplePrices({
   return (
     <Block title="Price">
       <div className="space-y-4">
-        <div className={cn("rounded-lg border p-3", t.border)}>
-          <label className="text-xs block max-w-[220px]">
-            <span className={t.textSecondary}>{combos.length ? `Price ${unit} (everything else)` : `Price ${unit}`}</span>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              className={cn(cell, "mt-0.5 text-base")}
-              disabled={!canEdit}
-              placeholder="e.g. 0.50"
-              value={baseIndex >= 0 ? entries[baseIndex].unitPrice || "" : ""}
-              onChange={(ev) => setBase(Number(ev.target.value) || 0)}
-            />
-          </label>
-          {baseIndex >= 0 && moreFields(entries[baseIndex], baseIndex)}
-          {baseIndex >= 0 && combos.length > 0 && canEdit && (
-            <button type="button" className={cn("text-xs underline mt-2", t.textSecondary)} onClick={() => removeEntry(baseIndex)}>
-              Remove this price
-            </button>
-          )}
-        </div>
+        <label className="text-xs block max-w-[220px]">
+          <span className={t.textSecondary}>{combos.length ? `Price ${unit} for anything left blank` : `Price ${unit}`}</span>
+          <PriceInput className={cn(cell, "mt-0.5 text-base")} disabled={!canEdit} placeholder={combos.length ? "Optional" : "e.g. 0.50"}
+            value={baseIndex >= 0 ? entries[baseIndex].unitPrice : 0} onChange={setBase} />
+        </label>
 
-        {matchable.length > 0 && (
-          <div>
-            {!showTable ? (
-              canEdit && (
-                <button type="button" className={cn("text-sm underline", t.textSecondary)} onClick={() => setShowTable(true)}>
-                  Some options cost differently…
-                </button>
-              )
-            ) : (
-              <div className="space-y-2">
-                <p className={cn("text-xs font-medium", t.text)}>Prices for some options</p>
-                {combos.map(({ e, i }) => (
-                  <div key={i} className={cn("rounded-lg border p-2.5", t.border)}>
-                    <div className="flex flex-wrap items-end gap-2">
-                      {matchable.map((a) => (
-                        <label key={a.key} className="text-xs">
-                          <span className={t.textSecondary}>{a.name}</span>
-                          <select
-                            className={cn(cell, "mt-0.5 w-auto")}
-                            disabled={!canEdit}
-                            value={e.match[a.key] ?? ""}
-                            onChange={(ev) => {
-                              const match = { ...e.match };
-                              if (ev.target.value) match[a.key] = ev.target.value;
-                              else delete match[a.key];
-                              setEntry(i, { ...e, match });
-                            }}
-                          >
-                            <option value="">Any</option>
-                            {a.options.map((o) => <option key={o.key} value={o.key}>{o.name}</option>)}
-                          </select>
-                        </label>
-                      ))}
-                      <label className="text-xs w-24">
-                        <span className={t.textSecondary}>Price</span>
-                        <input type="number" min="0" step="0.01" className={cn(cell, "mt-0.5")} disabled={!canEdit} value={e.unitPrice || ""}
-                          onChange={(ev) => setEntry(i, { ...e, unitPrice: Number(ev.target.value) || 0 })} />
-                      </label>
-                      {canEdit && (
-                        <button type="button" className="p-1.5 text-red-500" aria-label="Remove price" onClick={() => removeEntry(i)}>
-                          <Trash2 size={16} />
-                        </button>
-                      )}
-                    </div>
-                    {moreFields(e, i)}
-                  </div>
-                ))}
-                {canEdit && (
-                  <Button size="sm" variant="ghost" icon={Plus}
-                    onClick={() => setEntries([...entries, blankEntry({ [matchable[0].key]: matchable[0].options[0].key })])}>
-                    Add a price
-                  </Button>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+        {matchable.length > 0 && <PriceTable attributes={matchable} entries={entries} canEdit={canEdit} onChange={setEntries} />}
 
         <div className={cn("border-t pt-3", t.border)}>
           <button type="button" className={cn("text-sm font-medium inline-flex items-center gap-1", t.text)} onClick={() => setShowMore(!showMore)} aria-expanded={showMore}>
@@ -222,6 +154,25 @@ export function SimplePrices({
             <p className={cn("text-xs mt-1", t.textSecondary)}>Bulk prices, setup fee, minimum, extras.</p>
           ) : (
             <div className="space-y-5 mt-3">
+              {detail && (
+                <div>
+                  {entries.length > 1 && (
+                    <label className="text-xs block">
+                      <span className={t.textSecondary}>Bulk price, setup fee and minimum for</span>
+                      <select className={cn(cell, "mt-0.5")} value={detailIndex} onChange={(ev) => setDetailFor(Number(ev.target.value))}>
+                        {entries.map((e, i) => <option key={i} value={i}>{isBase(e) ? "Anything left blank" : matchLabel(product.attributes, e.match)}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  {moreFields(detail, detailIndex)}
+                  {entries.length > 1 && canEdit && (
+                    <button type="button" className={cn("text-xs underline mt-2", t.textSecondary)}
+                      onClick={() => setEntries(entries.map((e) => ({ ...e, setupFee: detail.setupFee, minimumCharge: detail.minimumCharge })))}>
+                      Use this setup fee and minimum for every price
+                    </button>
+                  )}
+                </div>
+              )}
               {optionLabels.length > 0 && (
                 <div className="space-y-2">
                   <p className={cn("text-xs font-medium", t.text)}>Extras for options</p>

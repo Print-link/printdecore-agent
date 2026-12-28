@@ -28,6 +28,8 @@ import { FieldConfigEditor, VisibilityEditor } from "./FieldSettings";
 import { FIELD_TYPES } from "./fieldTypes";
 import { PriceRulesEditor } from "./PriceRulesEditor";
 import { ServiceMedia } from "./ServiceMedia";
+import { isSidesChoice, livingEntries, nameProblems, priceProblems, sidesFromName } from "./priceHelpers";
+import { readDraft, removeDraft, saveDraft, type ServiceDraft } from "../../../lib/serviceDrafts";
 
 type SizeMode = ProductDefinition["sizeMode"];
 
@@ -54,6 +56,20 @@ interface SizeDraft {
   name: string;
   widthMm: string;
   heightMm: string;
+}
+
+/** Everything on the form, as kept in a draft */
+interface FormState {
+  name: string;
+  categoryId: string;
+  subCategoryId: string;
+  unit: PricingUnit;
+  sizeMode: SizeMode;
+  sizes: SizeDraft[];
+  choices: ChoiceDraft[];
+  quoteMode: "instant" | "quote";
+  description: string;
+  prices: ServicePrices;
 }
 
 const SIZE_KEY = "size";
@@ -87,6 +103,7 @@ export function OwnProductEditor({
   branchId,
   row,
   listing,
+  draftId,
   canEdit,
   onClose,
 }: {
@@ -95,6 +112,8 @@ export function OwnProductEditor({
   row: OwnProductRow | null;
   /** A new service's category, chosen before the editor opens */
   listing?: PickedListing;
+  /** An unfinished new service to carry on with */
+  draftId?: string;
   canEdit: boolean;
   onClose: () => void;
 }) {
@@ -102,6 +121,8 @@ export function OwnProductEditor({
   const qc = useQueryClient();
   const { success, error: showError } = useToast();
   const [productId, setProductId] = useState<string | null>(row?.id ?? null);
+  /** A new service's id is made here, so saving it twice can't make two */
+  const [id] = useState(() => row?.id ?? draftId ?? crypto.randomUUID());
 
   const { data, isLoading } = useQuery({
     queryKey: ["shopPricing", branchId, "ownProduct", productId],
@@ -144,12 +165,24 @@ export function OwnProductEditor({
 
   // What was last saved, to tell unsaved edits apart
   const [baseline, setBaseline] = useState<string | null>(null);
-  const takeBaseline = useRef(false);
+  /** Counts the times the form was filled from what's stored */
+  const [fills, setFills] = useState(0);
+  const baselineForm = useRef<FormState | null>(null);
+  /** Take what's stored next time it loads; otherwise a reload never replaces unsaved work */
+  const takeStored = useRef(true);
+  const dirtyNow = useRef(false);
+  /** Drafts are looked up once the form is filled, before any is written */
+  const draftChecked = useRef(false);
+  const [restored, setRestored] = useState(false);
+  /** Unsaved changes made before someone else saved the service: offered, not applied */
+  const [offered, setOffered] = useState<ServiceDraft<FormState> | null>(null);
+  /** While a draft is offered it's neither written over nor removed */
+  const undecided = useRef(false);
 
   // Fill the form from the saved product
   useEffect(() => {
-    if (!data) return;
-    takeBaseline.current = true;
+    if (!data || (dirtyNow.current && !takeStored.current)) return;
+    takeStored.current = false;
     const p = data.product;
     setName(p.name);
     setSubCategoryId(data.subCategoryId);
@@ -183,14 +216,44 @@ export function OwnProductEditor({
     setMoreOpen(!!p.description || p.quoteMode === "quote");
     setPrices({ entries: data.prices?.entries ?? [], modifiers: data.prices?.modifiers ?? [], rules: data.prices?.rules ?? [] });
     setPricesLoaded((n) => n + 1);
+    setFills((n) => n + 1);
   }, [data]);
 
+  // Once the filled form is on screen, it's what later edits are compared with
   useEffect(() => {
-    if (!takeBaseline.current) return;
-    takeBaseline.current = false;
+    if (!fills) return;
     setBaseline(JSON.stringify({ ...input(), prices }));
+    baselineForm.current = { name, categoryId, subCategoryId, unit, sizeMode, sizes, choices, quoteMode, description, prices };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, choices, sizes, unit, sizeMode, subCategoryId, quoteMode, description, prices]);
+  }, [fills]);
+
+  const applyForm = (f: FormState) => {
+    setName(f.name);
+    setCategoryId(f.categoryId);
+    setSubCategoryId(f.subCategoryId);
+    setUnit(f.unit);
+    setSizeMode(f.sizeMode);
+    setSizes(f.sizes);
+    setChoices(f.choices);
+    setQuoteMode(f.quoteMode);
+    setDescription(f.description);
+    setPrices(f.prices);
+    setPricesLoaded((n) => n + 1);
+  };
+
+  // Bring back unfinished work: a new service at once, changes to a saved one when it has loaded
+  useEffect(() => {
+    if (!canEdit || draftChecked.current || (row && !baseline)) return;
+    draftChecked.current = true;
+    const draft = readDraft<FormState>(branchId, id);
+    if (!draft) return;
+    if (row && draft.base !== baseline) {
+      undecided.current = true;
+      return setOffered(draft);
+    }
+    applyForm(draft.form);
+    setRestored(!!row);
+  }, [baseline, branchId, canEdit, id, row]);
 
   // Find the saved listing's category once the categories are in
   useEffect(() => {
@@ -241,6 +304,8 @@ export function OwnProductEditor({
     for (const c of choices) {
       const taken = new Set(c.options.map((o) => o.key).filter(Boolean) as string[]);
       const options = isOptions(c.inputType);
+      const aboutSides = c.inputType === "select" && isSidesChoice(c);
+      const sidesOf = (o: OptionDraft) => o.sides ?? (aboutSides ? sidesFromName(o.name) : undefined);
       attributes.push({
         key: c.key ?? keyFrom(c.name, attrKeys),
         name: c.name,
@@ -252,7 +317,7 @@ export function OwnProductEditor({
               key: o.key ?? keyFrom(o.name, taken),
               name: o.name,
               ...(o.description?.trim() && { description: o.description.trim() }),
-              ...(o.sides && c.inputType === "select" && { specs: { sides: o.sides } }),
+              ...(c.inputType === "select" && sidesOf(o) && { specs: { sides: sidesOf(o) } }),
             }))
           : [],
         ...(!options && Object.keys(c.config).length && { config: c.config }),
@@ -270,15 +335,21 @@ export function OwnProductEditor({
     setProblems([]);
     if (!name.trim()) return setProblems(["Give the service a name"]);
     if (!subCategoryId) return setProblems(["Choose where the service is listed"]);
+    // Checked before a new service is made, so it's never left behind without prices
+    const wrong = nameProblems(takesPresets ? [...choices, { name: "Size", options: sizes }] : choices);
+    if (quoteMode !== "quote" && !toSave.rules.length) wrong.push(...priceProblems(formProduct.attributes, toSave.entries));
+    if (wrong.length) return setProblems(wrong);
     setSaving(true);
     try {
-      let id = productId;
-      if (!id) {
-        const made = await shopPricingApi.createOwnProduct(branchId, input());
-        id = made.product.id;
-        setProductId(id);
-      }
-      await shopPricingApi.saveService(branchId, id, { ...input(), prices });
+      // A new service and its prices are saved in one go: all of it, or nothing
+      const made = productId ? null : await shopPricingApi.createOwnProduct(branchId, { id, ...input(), prices: toSave });
+      const savedId = made?.product.id ?? productId ?? id;
+      const saved = made?.live ? made : await shopPricingApi.saveService(branchId, savedId, { ...input(), prices: toSave });
+      removeDraft(branchId, id);
+      setRestored(false);
+      takeStored.current = true;
+      qc.setQueryData(["shopPricing", branchId, "ownProduct", savedId], { ...saved });
+      setProductId(savedId);
       setOnSale(true);
       success(`${name.trim()} is saved and live`);
       refresh();
@@ -291,10 +362,13 @@ export function OwnProductEditor({
     }
   };
 
+  const removed = useRef(false);
   const remove = async () => {
     if (!productId || !window.confirm(`Stop selling ${name}? Past orders keep it; customers can't order it any more.`)) return;
     try {
       await shopPricingApi.removeOwnProduct(branchId, productId);
+      removed.current = true;
+      removeDraft(branchId, id);
       success("Service removed");
       refresh();
       close();
@@ -331,6 +405,21 @@ export function OwnProductEditor({
   const dirty = baseline !== JSON.stringify({ ...current, prices });
   /** Fields changed since the last save: the preview prices the saved service */
   const fieldsChanged = !!baseline && JSON.stringify(JSON.parse(baseline).definition) !== JSON.stringify(current.definition);
+  useEffect(() => {
+    dirtyNow.current = dirty;
+  }, [dirty]);
+
+  // Keep unfinished work as it's typed
+  const form: FormState = { name, categoryId, subCategoryId, unit, sizeMode, sizes, choices, quoteMode, description, prices };
+  const formJson = JSON.stringify(form);
+  const started = !!productId || !!name.trim() || choices.length > 0 || prices.entries.length > 0;
+  useEffect(() => {
+    if (!canEdit || !draftChecked.current || undecided.current || saving || removed.current) return;
+    if (productId && !baseline) return;
+    if (dirty && started) saveDraft(branchId, { id, name: name.trim(), isNew: !productId, base: baseline, form: JSON.parse(formJson) });
+    else removeDraft(branchId, id);
+  }, [baseline, branchId, canEdit, dirty, formJson, id, name, offered, productId, saving, started]);
+
   // The price table follows the fields on screen, so new options can be priced before saving
   const formProduct: ProductDefinition = {
     id: productId ?? "",
@@ -351,6 +440,29 @@ export function OwnProductEditor({
       visibleWhen: a.visibleWhen,
       options: a.options.filter((o) => o.name.trim()).map((o) => ({ key: o.key, name: o.name, specs: o.specs })),
     })),
+  };
+
+  /** One of the choices is between one side and both */
+  const sidesChoice = choices.some((c) => c.inputType === "select" && isSidesChoice(c));
+
+  /** Prices for options that were removed go with them */
+  const toSave: ServicePrices = {
+    ...prices,
+    entries: livingEntries(formProduct.attributes, prices.entries),
+    modifiers: prices.modifiers.filter((m) => formProduct.attributes.some((a) => a.options.some((o) => m.optionKey === `${a.key}:${o.key}`))),
+  };
+
+  /** Prices point at options by key: once there are prices, renaming an option keeps its key */
+  const keepKeys = () => {
+    const [sizeAttr, ...rest] = takesPresets ? current.definition.attributes : [null, ...current.definition.attributes];
+    if (sizeAttr) setSizes(sizes.map((s, i) => (s.key || !s.name.trim() ? s : { ...s, key: sizeAttr.options[i].key })));
+    setChoices(
+      choices.map((c, i) => ({
+        ...c,
+        key: c.key ?? (c.name.trim() ? rest[i]!.key : undefined),
+        options: c.options.map((o, k) => (o.key || !o.name.trim() ? o : { ...o, key: rest[i]!.options[k].key })),
+      })),
+    );
   };
 
   const setChoice = (i: number, c: ChoiceDraft) => setChoices(choices.map((x, j) => (j === i ? c : x)));
@@ -382,6 +494,21 @@ export function OwnProductEditor({
             <p className={cn("text-sm", t.textSecondary)}>Loading…</p>
           ) : (
             <>
+              {(restored || offered) && (
+                <Notice>
+                  {offered ? "This service was changed after you left unsaved changes here. " : "Your unsaved changes are back. "}
+                  {offered && (
+                    <button type="button" className="font-semibold underline mr-3" onClick={() => { undecided.current = false; applyForm(offered.form); setOffered(null); setRestored(true); }}>Use mine</button>
+                  )}
+                  <button type="button" className="font-semibold underline" onClick={() => {
+                    undecided.current = false;
+                    if (offered) removeDraft(branchId, id);
+                    else if (baselineForm.current) applyForm(baselineForm.current);
+                    setOffered(null);
+                    setRestored(false);
+                  }}>Discard</button>
+                </Notice>
+              )}
               {/* ── The basics ── */}
               <div className="space-y-3">
                 <label className="block text-xs">
@@ -419,9 +546,15 @@ export function OwnProductEditor({
                 <label className="block text-xs">
                   <span className={t.textSecondary}>Charged</span>
                   <select className={cn(field, "mt-1")} value={unit} disabled={!canEdit} onChange={(e) => setUnit(e.target.value as PricingUnit)}>
-                    {(Object.keys(UNIT_LABEL) as PricingUnit[]).map((u) => <option key={u} value={u}>{UNIT_LABEL[u]}</option>)}
+                    {(Object.keys(UNIT_LABEL) as PricingUnit[]).map((u) => <option key={u} value={u}>{UNIT_LABEL[u]}{PAGED(u) && " (counts pages)"}</option>)}
                   </select>
                 </label>
+                {unit === "item" && canEdit && sidesChoice && (
+                  <Notice>
+                    Printing customers' documents? Charge per sheet so their pages are counted.{" "}
+                    <button type="button" className="font-semibold underline" onClick={() => setUnit("sheet")}>Charge per sheet</button>
+                  </Notice>
+                )}
                 {PAGED(unit) && (
                   <p className={cn("text-xs", t.textSecondary)}>
                     Customers give their page count. {unit === "side" ? "Price × pages × copies." : "Price × sheets × copies (2 pages a sheet when printed both sides)."}
@@ -465,9 +598,9 @@ export function OwnProductEditor({
                               <span key={k} className="inline-flex items-center gap-1">
                                 <input className={cn(small, "w-32")} placeholder="e.g. Gloss" value={o.name} disabled={!canEdit}
                                   onChange={(e) => setChoice(i, { ...c, options: c.options.map((x, j) => (j === k ? { ...x, name: e.target.value } : x)) })} />
-                                {PAGED(unit) && c.inputType === "select" && (
+                                {c.inputType === "select" && (sidesChoice ? isSidesChoice(c) : PAGED(unit)) && (
                                   <select className={cn(small, "text-xs")} disabled={!canEdit} aria-label={`${o.name || "Option"} prints on`}
-                                    value={o.sides ?? ""}
+                                    value={o.sides ?? (isSidesChoice(c) ? sidesFromName(o.name) : undefined) ?? ""}
                                     onChange={(e) => setChoice(i, { ...c, options: c.options.map((x, j) => (j === k ? { ...x, sides: e.target.value ? (Number(e.target.value) as 1 | 2) : undefined } : x)) })}>
                                     <option value="">Sides?</option>
                                     <option value="1">1 side</option>
@@ -577,10 +710,13 @@ export function OwnProductEditor({
                 <SimplePrices
                   key={pricesLoaded}
                   product={formProduct}
-                  entries={prices.entries}
-                  modifiers={prices.modifiers}
+                  entries={toSave.entries}
+                  modifiers={toSave.modifiers}
                   canEdit={canEdit}
-                  onChange={(next) => setPrices({ ...prices, ...next })}
+                  onChange={(next) => {
+                    keepKeys();
+                    setPrices({ ...prices, ...next });
+                  }}
                   more={<PriceRulesEditor branchId={branchId} product={formProduct} rules={prices.rules} onChange={(rules) => setPrices({ ...prices, rules })} canEdit={canEdit} />}
                 />
               )}
@@ -624,8 +760,8 @@ export function OwnProductEditor({
             <div className="flex-1 min-w-0 text-xs space-y-0.5">
               {problems.length ? (
                 problems.map((p, i) => <p key={i} className="text-red-500">{p}</p>)
-              ) : dirty && productId && baseline ? (
-                <p className={t.textSecondary}>Unsaved changes</p>
+              ) : dirty && started ? (
+                <p className={t.textSecondary}>Not live yet. Your work is kept on this device.</p>
               ) : null}
             </div>
             {productId && <Button variant="ghost" onClick={remove}>Remove</Button>}
