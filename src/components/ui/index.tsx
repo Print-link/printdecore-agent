@@ -429,7 +429,7 @@ interface EmptyStateProps {
   icon?: (props: IconProps) => JSX.Element;
   /** A 3D picture, instead of the icon */
   art?: ArtName;
-  size?: "sm" | "md" | "lg";
+  size?: "md" | "lg";
   /** Above the title, e.g. progress */
   eyebrow?: ReactNode;
   title: string;
@@ -450,33 +450,27 @@ export function EmptyState({
 }: EmptyStateProps) {
   const t = useThemeClasses();
   return (
-    <div
-      className={cn(
-        "flex flex-col items-center justify-center px-4 text-center",
-        size === "sm" ? "py-5" : "py-10",
-        className,
-      )}
-    >
+    <div className={cn("flex flex-col items-center justify-center text-center", art ? "px-4 py-10" : "py-12", className)}>
       {art ? (
-        <Illustration name={art} size={size} className={size === "sm" ? "mb-2" : "mb-5"} />
+        <Illustration name={art} size={size} className="mb-5" />
       ) : (
         Icon && <Icon size={40} className={cn("mb-3", t.textTertiary)} />
       )}
       {eyebrow}
       <p
         className={cn(
-          size === "lg" ? "text-xl font-semibold tracking-tight" : size === "md" ? "text-base font-semibold" : "text-sm font-medium",
-          t.text,
+          !art ? "text-base font-medium" : size === "lg" ? "text-xl font-semibold tracking-tight" : "text-base font-semibold",
+          art ? t.text : t.textSecondary,
         )}
       >
         {title}
       </p>
       {description && (
-        <p className={cn("mt-1 max-w-sm", size === "sm" ? "text-xs" : "text-sm", t.textSecondary)}>
+        <p className={cn("text-sm mt-1 max-w-sm", art ? t.textSecondary : t.textTertiary)}>
           {description}
         </p>
       )}
-      {action && <div className="mt-5">{action}</div>}
+      {action && <div className={art ? "mt-5" : "mt-4"}>{action}</div>}
     </div>
   );
 }

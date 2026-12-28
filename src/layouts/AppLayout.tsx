@@ -644,7 +644,7 @@ export default function AppLayout() {
           {isManager && !selectedBranch && isBranchOnlyPath(location.pathname) ? (
             <RequireBranch />
           ) : setupStep === "branch" && NEEDS_A_BRANCH.some((p) => location.pathname.startsWith(p)) ? (
-            <SetupEmpty step="branch" />
+            <SetupEmpty step="branch" plain />
           ) : (
             // A crashed page keeps the menu around it, and clears when you navigate
             <ErrorBoundary inline resetKey={location.pathname}>

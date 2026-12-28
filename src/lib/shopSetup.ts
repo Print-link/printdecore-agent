@@ -33,6 +33,10 @@ export const SETUP: Record<
   },
 };
 
+/** The pages with the full picture and the guide's tips. Everywhere else stays plain. */
+const MAIN_PAGES = ["/app/home", "/app/orders", "/app/messages", "/app/pricing", "/app/branches"];
+export const isMainPage = (pathname: string) => MAIN_PAGES.some((p) => pathname === p || pathname.startsWith(p + "/"));
+
 /** The phone's menu button, and where each step lives in the menu */
 export const MENU_BUTTON_ID = "walkthrough-menu";
 export const SETUP_NAV_ID: Record<SetupStep, string> = {

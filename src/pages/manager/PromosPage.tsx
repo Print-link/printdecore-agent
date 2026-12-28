@@ -6,6 +6,7 @@ import {
 	PageHeader,
 	Button,
 	Badge,
+	EmptyState,
 	Input,
 	Select,
 	Modal,
@@ -16,8 +17,6 @@ import { Plus, Receipt, TrendingUp } from "../../components/icons";
 import { useToast } from "../../contexts/ToastContext";
 import { useAuthStore } from "../../stores/authStore";
 import { apiService } from "../../services/api";
-import { PageEmpty } from "../../components/shared/SetupEmpty";
-import { useShopSetup } from "../../hooks/useShopSetup";
 
 const TYPE_COLORS: Record<string, "blue" | "green"> = {
 	percentage: "blue",
@@ -30,7 +29,6 @@ export default function PromosPage() {
 	const queryClient = useQueryClient();
 	const { user } = useAuthStore();
 
-	const { step } = useShopSetup();
 	const { data: branches = [] } = useQuery({
 		queryKey: ["branches", user?.id],
 		queryFn: () => apiService.getAllBranches(user!.id),
@@ -155,13 +153,10 @@ export default function PromosPage() {
 				title="Promos & Discounts"
 				description="Create promo codes to attract and reward customers"
 				actions={
-					// Empty and still being set up: the setup step is the only button
-					(!step || discounts.length > 0) && (
-						<Button onClick={() => setIsCreateOpen(true)} size="sm">
-							<Plus className="w-4 h-4 mr-1.5" />
-							Create Promo
-						</Button>
-					)
+					<Button onClick={() => setIsCreateOpen(true)} size="sm">
+						<Plus className="w-4 h-4 mr-1.5" />
+						Create Promo
+					</Button>
 				}
 			/>
 
@@ -246,10 +241,10 @@ export default function PromosPage() {
 						<p className={theme.textSecondary}>Loading...</p>
 					</div>
 				) : myPromos.length === 0 ? (
-					<PageEmpty
-						art="promos"
+					<EmptyState
+						icon={Receipt}
 						title="No promos yet"
-						description="Create a promo code to bring in customers."
+						description="Create your first promo code to attract customers"
 					/>
 				) : (
 					<div className="divide-y divide-gray-200 dark:divide-gray-700">

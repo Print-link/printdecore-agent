@@ -10,6 +10,7 @@ import {
   PageHeader,
   Button,
   Badge,
+  EmptyState,
   Input,
   Select,
   Modal,
@@ -27,8 +28,6 @@ import {
   Play,
   TrendingUp,
 } from "../../components/icons";
-import { PageEmpty } from "../../components/shared/SetupEmpty";
-import { useShopSetup } from "../../hooks/useShopSetup";
 
 const STATUS_COLORS: Record<
   string,
@@ -53,7 +52,6 @@ export default function BroadcastsPage() {
   const [selectedLabelIds, setSelectedLabelIds] = useState<string[]>([]);
   const [detailId, setDetailId] = useState<string | null>(null);
 
-  const { step } = useShopSetup();
   const { data: broadcasts = [], isLoading } = useQuery<Broadcast[]>({
     queryKey: ["whatsapp", "broadcasts"],
     queryFn: () => whatsappFeaturesApi.getBroadcasts(),
@@ -117,12 +115,9 @@ export default function BroadcastsPage() {
         title="Broadcast Campaigns"
         description="Send messages to multiple contacts at once"
         actions={
-          // Empty and still being set up: the setup step is the only button
-          (!step || broadcasts.length > 0) && (
-            <Button icon={Plus} onClick={() => setShowCreate(true)}>
-              New Campaign
-            </Button>
-          )
+          <Button icon={Plus} onClick={() => setShowCreate(true)}>
+            New Campaign
+          </Button>
         }
       />
 
@@ -175,13 +170,12 @@ export default function BroadcastsPage() {
           ))}
         </div>
       ) : broadcasts.length === 0 ? (
-        <PageEmpty
-          art="broadcasts"
+        <EmptyState
           title="No broadcasts yet"
-          description="Send one message to many contacts."
+          description="Create your first broadcast campaign to reach multiple contacts"
           action={
             <Button icon={Plus} onClick={() => setShowCreate(true)}>
-              Create broadcast
+              Create Campaign
             </Button>
           }
         />

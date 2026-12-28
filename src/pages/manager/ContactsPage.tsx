@@ -8,7 +8,6 @@ import {
   Phone, Mail, Building, Users, Search, DollarSign, ShoppingBag,
   Edit, Save, X,
 } from '../../components/icons';
-import { PageEmpty } from '../../components/shared/SetupEmpty';
 
 export default function ContactsPage() {
   const t = useThemeClasses();
@@ -127,11 +126,10 @@ export default function ContactsPage() {
           {[1,2,3,4].map(i => <div key={i} className="h-20 bg-gray-200 dark:bg-gray-700 rounded-xl animate-pulse" />)}
         </div>
       ) : contacts.length === 0 ? (
-        search ? (
-          <EmptyState art="search" title="No contacts found" description="Try a different search." />
-        ) : (
-          <PageEmpty art="contacts" title="No contacts yet" description="People you save from WhatsApp chats show up here." />
-        )
+        <EmptyState
+          title={search ? "No contacts match your search" : "No contacts yet"}
+          description={search ? "Try a different search term" : "Contacts are automatically created when you save contact details in WhatsApp conversations"}
+        />
       ) : (
         <div className="space-y-2">
           {contacts.map(contact => (

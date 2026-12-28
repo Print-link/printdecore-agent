@@ -3,11 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useThemeClasses } from "../../lib/theme";
 import { cn } from "../../lib/utils";
 import { apiService } from "../../services/api";
-import { Card,Button } from "../../components/ui";
+import { Card, EmptyState, Button } from "../../components/ui";
 import { PrinterGridSkeleton } from "../../components/ui/skeletons";
 import { Printer, RefreshCw, Circle } from "../../components/icons";
 import type { PrinterAgent } from "../../types";
-import { PageEmpty } from "../../components/shared/SetupEmpty";
 
 export default function StatusPage() {
 	const t = useThemeClasses();
@@ -90,7 +89,10 @@ export default function StatusPage() {
 			{isLoading && printers.length === 0 ? (
 				<PrinterGridSkeleton />
 			) : printers.length === 0 ? (
-				<PageEmpty art="printers" title="No printers yet" description="Printers show up here once they're connected." />
+				<EmptyState
+					icon={Printer}
+					title="No printers available"
+				/>
 			) : (
 				<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
 					{printers.map((printer: PrinterAgent) => (

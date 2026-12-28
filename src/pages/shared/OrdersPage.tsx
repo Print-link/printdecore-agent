@@ -256,7 +256,7 @@ export default function OrdersPage() {
 									action={<Button onClick={() => refetch()}>Try again</Button>}
 								/>
 							) : (
-								<EmptyState art="search" title="No orders found" description="Try a different search or filter." />
+								<EmptyState title="No orders found" description="Try a different search or filter." />
 							)
 						) : (
 							<div className="space-y-2">
@@ -356,7 +356,6 @@ export default function OrdersPage() {
 				{!selectedOrder && !none && (
 					<div className={cn('hidden lg:flex flex-1 items-center justify-center', t.surfaceInset)}>
 						<EmptyState
-							art="orders"
 							title="Select an order"
 							description="Its details and files open here."
 						/>

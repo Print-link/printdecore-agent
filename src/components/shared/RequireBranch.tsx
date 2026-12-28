@@ -1,6 +1,8 @@
 import { Store, SpinnerRing } from "../icons";
 import { Button, EmptyState } from "../ui";
+import { useLocation } from "react-router-dom";
 import { SetupEmpty } from "./SetupEmpty";
+import { isMainPage } from "../../lib/shopSetup";
 import { useThemeClasses } from "../../lib/theme";
 import { cn } from "../../lib/utils";
 import { useMyBranches, useSwitchBranch } from "../../hooks/useBranchScope";
@@ -10,6 +12,7 @@ import { useMyBranches, useSwitchBranch } from "../../hooks/useBranchScope";
  * looking at all of them. Picking a branch opens the page for it.
  */
 export function RequireBranch() {
+  const { pathname } = useLocation();
   const t = useThemeClasses();
   const { data: branches, isLoading, refetch } = useMyBranches();
   const { switchTo, switchingTo } = useSwitchBranch();
@@ -33,7 +36,7 @@ export function RequireBranch() {
     );
   }
 
-  if (!branches.length) return <SetupEmpty step="branch" />;
+  if (!branches.length) return <SetupEmpty step="branch" plain={!isMainPage(pathname)} />;
 
   return (
     <div className="max-w-xl mx-auto py-12">

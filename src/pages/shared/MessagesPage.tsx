@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useWhatsAppStore } from '../../stores/whatsappStore';
-import { Search, Pin, Archive, ArchiveRestore, BellOff, Bell, PinSlash, CheckCircle, SpinnerRing } from '../../components/icons';
+import { Search, Pin, Archive, ArchiveRestore, BellOff, Bell, PinSlash, CheckCircle, MessageCircle, SpinnerRing } from '../../components/icons';
 import { Avatar, EmptyState } from '../../components/ui';
 import { useThemeClasses } from '../../lib/theme';
 import { cn, formatCount } from '../../lib/utils';
@@ -186,7 +186,7 @@ export default function MessagesPage() {
 						<ChatListSkeleton />
 					) : filteredChats.length === 0 ? (
 						<EmptyState
-							art={searchQuery ? 'search' : 'messages'}
+							art={searchQuery || filter === 'unread' ? undefined : 'messages'}
 							title={searchQuery ? 'No conversations found' : filter === 'unread' ? "You're all caught up" : 'No conversations yet'}
 						/>
 					) : (
@@ -303,7 +303,7 @@ export default function MessagesPage() {
 				) : (
 					<div className={cn('flex-1 flex items-center justify-center', t.surfaceInset)}>
 						<EmptyState
-							art="messages"
+							icon={MessageCircle}
 							title="Select a conversation"
 						/>
 					</div>
