@@ -5,7 +5,8 @@ import { ViewModeToggle } from './ViewModeToggle';
 interface BranchesHeaderProps {
   viewMode: 'grid' | 'list';
   onViewModeChange: (mode: 'grid' | 'list') => void;
-  onCreateBranch: () => void;
+  /** Left out while there are none: the empty page has its own button */
+  onCreateBranch?: () => void;
 }
 
 export function BranchesHeader({
@@ -23,14 +24,13 @@ export function BranchesHeader({
         }`}>
           Branches
         </h1>
-        <button
-          id="walkthrough-create-branch-btn"
+        {onCreateBranch && <button
           onClick={onCreateBranch}
           className="flex items-center gap-2 px-4 py-2 rounded-md bg-amber-400 hover:bg-amber-500 text-black cursor-pointer text-sm font-semibold transition-all"
         >
           <Plus size={16} />
-          Create Branch
-        </button>
+          Create branch
+        </button>}
       </div>
       <div className="flex flex-row items-center justify-between">
         <p className={`text-xs m-0 ${

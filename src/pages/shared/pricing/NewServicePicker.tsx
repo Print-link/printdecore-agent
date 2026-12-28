@@ -125,12 +125,12 @@ export function NewServicePicker({
 
   return (
     <>
-      <div className={cn("fixed inset-0 bg-black/50 z-50 transition-opacity duration-200", shown ? "opacity-100" : "opacity-0")} onClick={close} />
+      <div className={cn("fixed inset-0 !m-0 bg-black/50 z-50 transition-opacity duration-200", shown ? "opacity-100" : "opacity-0")} onClick={close} />
       <div
         role="dialog"
         aria-label={title}
         className={cn(
-          "fixed z-50 inset-x-0 bottom-0 max-h-[90dvh] rounded-t-2xl sm:inset-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:w-[560px] sm:max-h-[85dvh] sm:rounded-2xl flex flex-col transition-all duration-200",
+          "fixed !m-0 z-50 inset-x-0 bottom-0 max-h-[90dvh] rounded-t-2xl sm:inset-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:w-[560px] sm:max-h-[85dvh] sm:rounded-2xl flex flex-col transition-all duration-200",
           t.isDark ? "bg-gray-900" : "bg-white",
           shown ? "translate-y-0 opacity-100 sm:-translate-y-1/2" : "translate-y-full opacity-0 sm:-translate-y-[45%]",
         )}

@@ -94,6 +94,13 @@ export default function PaymentSettingsSection({
     },
   });
 
+  /** Everything that shows whether this branch can be paid */
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["settlement", branchId] });
+    queryClient.invalidateQueries({ queryKey: ["branchMarketplace", branchId] });
+    queryClient.invalidateQueries({ queryKey: ["vendorHome"] });
+  };
+
   // Create/update subaccount mutation
   const saveMutation = useMutation({
     mutationFn: () =>
@@ -103,13 +110,24 @@ export default function PaymentSettingsSection({
         accountNumber,
         settlementType,
       }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["settlement", branchId] });
+    onSuccess: (saved) => {
+      // Known straight away, even if the reload below fails
+      queryClient.setQueryData<SettlementDetails>(["settlement", branchId], (old) => ({
+        ...old,
+        configured: true,
+        bankCode,
+        bankName: saved.bankName,
+        accountNumber: saved.accountNumber,
+        accountName: saved.accountName,
+        settlementType,
+        verified: saved.verified,
+      }));
+      refresh();
       success(
         settlement?.configured
           ? "Payment method updated"
-          : "Payment method configured",
-        "Settlement Saved"
+          : "Payment method added",
+        "Saved"
       );
     },
     onError: (err: any) => {
@@ -124,7 +142,7 @@ export default function PaymentSettingsSection({
   const removeMutation = useMutation({
     mutationFn: () => settlementsApi.removeSubaccount(branchId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["settlement", branchId] });
+      refresh();
       setAccountNumber("");
       setBankCode("");
       setVerifiedName(null);
@@ -206,11 +224,10 @@ export default function PaymentSettingsSection({
           </div>
           <div>
             <p className={cn("font-semibold text-sm", t.text)}>
-              No payment method configured
+              No payment method yet
             </p>
             <p className={cn("text-sm mt-0.5", t.textSecondary)}>
-              Set up a bank account or mobile money to receive customer payments
-              directly into your account.
+              Add a bank account or mobile money wallet to be paid into.
             </p>
           </div>
         </div>
@@ -219,7 +236,7 @@ export default function PaymentSettingsSection({
       {/* Settlement type toggle */}
       <div>
         <label className={cn("block text-sm font-medium mb-2", t.textSecondary)}>
-          Settlement Type
+          Paid into
         </label>
         <div className="flex gap-2">
           {(["bank", "mobile_money"] as const).map((type) => (
@@ -242,7 +259,7 @@ export default function PaymentSettingsSection({
                     : "bg-white text-gray-600 border-gray-200 hover:border-gray-400"
               )}
             >
-              {type === "bank" ? "Bank Account" : "Mobile Money"}
+              {type === "bank" ? "Bank account" : "Mobile money"}
             </button>
           ))}
         </div>
@@ -355,7 +372,7 @@ export default function PaymentSettingsSection({
             icon={Shield}
             className="mt-2"
           >
-            Verify Account
+            Verify account
           </Button>
         )}
 
@@ -397,8 +414,8 @@ export default function PaymentSettingsSection({
           size="lg"
         >
           {settlement?.configured
-            ? "Update Payment Method"
-            : "Configure Payment Method"}
+            ? "Update payment method"
+            : "Save payment method"}
         </Button>
       </div>
     </div>

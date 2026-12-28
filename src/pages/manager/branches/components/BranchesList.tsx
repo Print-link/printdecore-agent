@@ -1,6 +1,7 @@
 import { useTheme } from '../../../../contexts/ThemeContext';
 import { BranchCard } from './BranchCard';
 import type { Branch } from '../../../../types';
+import { SetupEmpty } from '../../../../components/shared/SetupEmpty';
 
 interface BranchesListProps {
   branches: Branch[];
@@ -19,17 +20,7 @@ export function BranchesList({
 }: BranchesListProps) {
   const { theme } = useTheme();
 
-  if (branches.length === 0) {
-    return (
-      <div className={`p-6 rounded-md border text-center ${
-        theme === 'dark' ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'
-      }`}>
-        <p className={theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}>
-          No branches found
-        </p>
-      </div>
-    );
-  }
+  if (branches.length === 0) return <SetupEmpty step="branch" />;
 
   return (
     <div className={viewMode === 'grid' ? 'grid grid-cols-[repeat(auto-fill,minmax(350px,1fr))] gap-3' : 'flex flex-col gap-0'}>

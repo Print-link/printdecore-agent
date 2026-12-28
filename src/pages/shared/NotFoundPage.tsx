@@ -1,5 +1,6 @@
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { Home, Search } from '../../components/icons';
+import { Home } from '../../components/icons';
+import { Illustration } from '../../components/shared/Illustration';
 
 /**
  * A link outside /app (an old bookmark like /orders) goes to the same page
@@ -15,9 +16,7 @@ export default function NotFoundPage() {
 	return (
 		<div className="flex min-h-[60vh] items-center justify-center px-4" role="status">
 			<div className="w-full max-w-md text-center">
-				<span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-					<Search size={24} />
-				</span>
+				<Illustration name="not-found" size="lg" className="mx-auto mb-5" />
 				<p className="text-xs font-semibold uppercase tracking-wider text-gray-500">Page not found</p>
 				<h1 className="mt-1 text-lg font-semibold text-gray-900 dark:text-white">We couldn't find that page</h1>
 				<p className="mt-1.5 text-sm text-gray-600 dark:text-gray-400">

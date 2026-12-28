@@ -36,10 +36,13 @@ import { ErrorBoundary } from "../components/shared/ErrorBoundary";
 import { BillingBanner } from "../components/shared/BillingNotices";
 import { ScopeSwitcher } from "../components/shared/ScopeSwitcher";
 import { RequireBranch } from "../components/shared/RequireBranch";
-import { useAutoScope, useMyBranches, isBranchOnlyPath } from "../hooks/useBranchScope";
+import { useAutoScope, isBranchOnlyPath } from "../hooks/useBranchScope";
 import { settlementsApi } from "../services/api/settlements";
-import { useWalkthroughStore } from "../stores/walkthroughStore";
-import { WalkthroughTooltip } from "../components/shared/WalkthroughTooltip";
+import { shopPricingApi } from "../services/api/shopPricing";
+import { SetupGuide } from "../components/shared/SetupGuide";
+import { SetupEmpty } from "../components/shared/SetupEmpty";
+import { MENU_BUTTON_ID, SETUP_NAV_ID } from "../lib/shopSetup";
+import { useShopSetup } from "../hooks/useShopSetup";
 import { useWhatsAppStore } from "../stores/whatsappStore";
 import type { WhatsAppQuote } from "../services/api/whatsappQuotes";
 import { formatMoney, onQuotePaid, startQuoteSync } from "../pages/shared/messages/useChatQuotes";
@@ -87,6 +90,9 @@ interface NavSection {
 const isOn = (pathname: string, item: Pick<NavItem, "path" | "also">) =>
   [item.path, ...(item.also ?? [])].some((p) => pathname === p || pathname.startsWith(p + "/"));
 
+/** Pages that cover every branch, but have nothing to work on before the first one */
+const NEEDS_A_BRANCH = ["/app/marketing", "/app/user-management"];
+
 export default function AppLayout() {
   const { user, logout } = useAuthStore();
   const { selectedBranch } = useBranchStore();
@@ -99,8 +105,6 @@ export default function AppLayout() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
-  const { currentStep, isActive, startWalkthrough, completeWalkthrough, setStep } =
-    useWalkthroughStore();
   const {
     chats,
     isConnected,
@@ -146,46 +150,27 @@ export default function AppLayout() {
     enabled: !!selectedBranch?.id && isManager,
     staleTime: 60000,
   });
+  // A new shop is led there step by step; the warning is for one already selling
+  const { step: setupStep } = useShopSetup();
+  const { data: ownServices } = useQuery({
+    queryKey: ["shopPricing", selectedBranch?.id, "ownProducts"],
+    queryFn: () => shopPricingApi.ownProducts(selectedBranch!.id),
+    enabled: !!selectedBranch?.id && isManager,
+    staleTime: 60000,
+  });
   const hasNoPaymentMethod =
     isManager &&
+    setupStep === "payment" &&
+    !!ownServices?.length &&
     hasBranchSelected &&
     marketplaceStatus?.fulfilmentMode === "self_managed" &&
     settlementData &&
     !settlementData.configured;
 
-  // Show managers the getting-started guide until they skip or finish it.
-  // It's about setting up a first branch, so a shop that has one is done.
-  const userId = user?.id ? String(user.id) : null;
-  const myBranches = useMyBranches();
-  const branchesKnown = myBranches.isFetched;
-  const hasBranches = hasBranchSelected || (myBranches.data?.length ?? 0) > 0;
-  useEffect(() => {
-    if (!userId || !isManager) return;
-    if (hasBranches) completeWalkthrough(userId);
-    else if (branchesKnown) startWalkthrough(userId);
-  }, [userId, isManager, hasBranches, branchesKnown, startWalkthrough, completeWalkthrough]);
-
   // Run WhatsApp status check once when clerk layout mounts (user is authenticated)
   useEffect(() => {
     ensureStatusChecked();
   }, [ensureStatusChecked]);
-
-  // Sync walkthrough step with URL for smoother experience
-  useEffect(() => {
-    if (!isActive) return;
-
-    if (
-      location.pathname === "/app/branches" &&
-      currentStep === "sidebar-branches"
-    ) {
-      setStep("branches-create");
-    } else if (
-      location.pathname === "/app/branches/create" &&
-      currentStep === "branches-create"
-    ) {
-      setStep("create-branch-form");
-    }
-  }, [location.pathname, isActive, currentStep, setStep]);
 
   // Determine which branch_id to use for fetching orders
   const branchIdForOrders = isClerk ? user?.branch_id : selectedBranch?.id;
@@ -313,7 +298,7 @@ export default function AppLayout() {
     const all: NavSection[] = [
       {
         items: [
-          { path: "/app/home", label: "Home", icon: Home, id: "walkthrough-dashboard-welcome" },
+          { path: "/app/home", label: "Home", icon: Home },
           can(PERMISSIONS.ORDERS_VIEW) && {
             path: "/app/orders",
             also: ["/app/jobs"],
@@ -332,7 +317,7 @@ export default function AppLayout() {
       {
         title: "Sell",
         items: [
-          can(PERMISSIONS.SERVICES_VIEW) && { path: "/app/pricing", label: "Products and prices", icon: Tag },
+          can(PERMISSIONS.SERVICES_VIEW) && { path: "/app/pricing", label: "Products and prices", icon: Tag, id: SETUP_NAV_ID.services },
           can(PERMISSIONS.SERVICES_VIEW) && { path: "/app/artworks", label: "Art works", icon: Palette },
           isManager && { path: "/app/marketing", label: "Marketing", icon: TrendingUp },
           can(PERMISSIONS.REPORTS_VIEW) && { path: "/app/reports", label: "Reports", icon: FileText },
@@ -351,12 +336,13 @@ export default function AppLayout() {
             path: "/app/branches",
             label: "Branches",
             icon: Store,
-            id: "walkthrough-branches-nav",
+            id: SETUP_NAV_ID.branch,
           },
           can(PERMISSIONS.BRANCH_VIEW) && {
             path: "/app/branch-info",
             label: "Shop settings",
             icon: Building,
+            id: SETUP_NAV_ID.payment,
             hasAlert: !!hasNoPaymentMethod,
           },
         ],
@@ -501,6 +487,8 @@ export default function AppLayout() {
         >
           {/* Mobile hamburger */}
           <button
+            id={MENU_BUTTON_ID}
+            aria-label="Menu"
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
             className={cn(
               "p-2 rounded-md md:hidden mr-2",
@@ -634,7 +622,7 @@ export default function AppLayout() {
                 ? "bg-red-900/20 border-red-800/40 text-red-300 hover:bg-red-900/30"
                 : "bg-red-50 border-red-200 text-red-700 hover:bg-red-100",
             )}
-            onClick={() => navigate("/app/branch-info/marketplace")}
+            onClick={() => navigate("/app/branch-info/payments")}
           >
             <span className="w-2 h-2 bg-red-500 rounded-full flex-shrink-0 animate-pulse" />
             <span className="font-medium">
@@ -655,6 +643,8 @@ export default function AppLayout() {
         <main className="flex-1 overflow-y-auto p-4 md:p-6">
           {isManager && !selectedBranch && isBranchOnlyPath(location.pathname) ? (
             <RequireBranch />
+          ) : setupStep === "branch" && NEEDS_A_BRANCH.some((p) => location.pathname.startsWith(p)) ? (
+            <SetupEmpty step="branch" />
           ) : (
             // A crashed page keeps the menu around it, and clears when you navigate
             <ErrorBoundary inline resetKey={location.pathname}>
@@ -666,39 +656,7 @@ export default function AppLayout() {
         </main>
       </div>
 
-      {/* Walkthrough Tooltips */}
-      {isManager && (
-        <>
-          <WalkthroughTooltip
-            step="welcome"
-            targetId="walkthrough-dashboard-welcome"
-            title="Welcome, Manager!"
-            content="Let's get you started by setting up your first branch. This dashboard will show you high-level analytics for all your locations."
-            position="bottom"
-          />
-          <WalkthroughTooltip
-            step="sidebar-branches"
-            targetId="walkthrough-branches-nav"
-            title="Manage Your Branches"
-            content="Click here to view, edit, or create new branches for your business."
-            position="right"
-          />
-          <WalkthroughTooltip
-            step="branches-create"
-            targetId="walkthrough-create-branch-btn"
-            title="Create Your First Branch"
-            content="Click this button to start the guided process of setting up a new branch for your business."
-            position="left"
-          />
-          <WalkthroughTooltip
-            step="create-branch-form"
-            targetId="walkthrough-branch-form"
-            title="Setup Made Easy"
-            content="Our smooth multi-step process helps you set up everything from basic info to operating hours in no time."
-            position="top"
-          />
-        </>
-      )}
+      <SetupGuide />
     </div>
   );
 }

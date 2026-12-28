@@ -108,7 +108,7 @@ export default function BranchesPage() {
         <BranchesHeader
           viewMode={viewMode}
           onViewModeChange={setViewMode}
-          onCreateBranch={handleCreateBranch}
+          onCreateBranch={branches.length || branchesError ? handleCreateBranch : undefined}
         />
         {branchesError && (
           <div
@@ -124,13 +124,14 @@ export default function BranchesPage() {
               : "Unknown error"}
           </div>
         )}
-        <BranchesList
+        {/* A failed request isn't an empty shop */}
+        {!(branchesError && !branches.length) && <BranchesList
           branches={branches}
           viewMode={viewMode}
           onBranchClick={handleBranchClick}
           onEditBranch={handleEditBranch}
           onDeleteBranch={handleDeleteBranch}
-        />
+        />}
       </div>
       <AnimatedPopup
         visible={!!branchToDelete}

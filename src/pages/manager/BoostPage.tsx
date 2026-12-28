@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, Button, Card, EmptyState, PageHeader, Select } from "../../components/ui";
+import { Badge, Button, Card,PageHeader, Select } from "../../components/ui";
 import { AlertCircle, Eye, Rocket, ShoppingBag, Star, TrendingUp } from "../../components/icons";
 import { useThemeClasses } from "../../lib/theme";
 import { cn } from "../../lib/utils";
@@ -18,6 +18,7 @@ import { useToast } from "../../contexts/ToastContext";
 import { useAuthStore } from "../../stores/authStore";
 import { apiService } from "../../services/api";
 import { placementApi, type BoostCampaign } from "../../services/api/placements";
+import { PageEmpty } from "../../components/shared/SetupEmpty";
 
 const cedis = (pesewas: number) =>
   `GHS ${(pesewas / 100).toLocaleString("en-GH", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
@@ -212,7 +213,7 @@ export default function BoostPage() {
             <p className={theme.textSecondary}>Loading...</p>
           </div>
         ) : campaigns.length === 0 ? (
-          <EmptyState icon={Rocket} title="No boosts yet" description="Boost your shop to see how many customers it reaches" />
+          <PageEmpty art="boost" title="No boosts yet" description="Boost your shop to see how many customers it reaches." />
         ) : (
           <div className="divide-y divide-gray-200 dark:divide-gray-700">
             {campaigns.map((c) => (

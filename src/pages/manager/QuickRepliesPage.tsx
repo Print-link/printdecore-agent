@@ -5,6 +5,8 @@ import { Card, PageHeader, Button, Badge, EmptyState, Input, Select, Modal } fro
 import { useThemeClasses } from '../../lib/theme';
 import { cn } from '../../lib/utils';
 import { Zap, Plus, Edit, Trash2, Check, Search } from '../../components/icons';
+import { PageEmpty } from '../../components/shared/SetupEmpty';
+import { useShopSetup } from '../../hooks/useShopSetup';
 
 const CATEGORIES = [
   { value: '', label: 'All Categories' },
@@ -30,6 +32,7 @@ export default function QuickRepliesPage() {
   const [filterCategory, setFilterCategory] = useState('');
   const [search, setSearch] = useState('');
 
+  const { step } = useShopSetup();
   const { data: replies = [], isLoading } = useQuery<QuickReply[]>({
     queryKey: ['whatsapp', 'quickReplies'],
     queryFn: () => whatsappFeaturesApi.getQuickReplies(),
@@ -99,9 +102,12 @@ export default function QuickRepliesPage() {
         title="Quick Replies"
         description="Create reusable message templates for faster responses"
         actions={
-          <Button icon={Plus} onClick={() => { resetForm(); setShowForm(true); }}>
-            New Template
-          </Button>
+          // Empty and still being set up: the setup step is the only button
+          (!step || replies.length > 0) && (
+            <Button icon={Plus} onClick={() => { resetForm(); setShowForm(true); }}>
+              New Template
+            </Button>
+          )
         }
       />
 
@@ -130,11 +136,16 @@ export default function QuickRepliesPage() {
           {[1,2,3].map(i => <div key={i} className="h-24 bg-gray-200 dark:bg-gray-700 rounded-xl animate-pulse" />)}
         </div>
       ) : filtered.length === 0 ? (
-        <EmptyState
-          title={replies.length === 0 ? "No quick replies yet" : "No matches"}
-          description={replies.length === 0 ? "Create templates for common responses to speed up your conversations" : "Try a different search term or category"}
-          action={replies.length === 0 ? <Button icon={Plus} onClick={() => setShowForm(true)}>Create First Template</Button> : undefined}
-        />
+        replies.length === 0 ? (
+          <PageEmpty
+            art="quick-replies"
+            title="No quick replies yet"
+            description="Save the answers you send most often."
+            action={<Button icon={Plus} onClick={() => setShowForm(true)}>Add quick reply</Button>}
+          />
+        ) : (
+          <EmptyState art="search" title="No quick replies found" description="Try a different search or category." />
+        )
       ) : (
         <div className="space-y-3">
           {filtered.map(reply => (

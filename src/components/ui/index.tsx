@@ -14,6 +14,7 @@ import {
 import { cn } from "../../lib/utils";
 import { useThemeClasses } from "../../lib/theme";
 import { Spinner, User, type IconProps } from "../icons";
+import { Illustration, type ArtName } from "../shared/Illustration";
 
 // ─── Card ────────────────────────────────────────────────────────────
 
@@ -426,6 +427,11 @@ export function Modal({
 
 interface EmptyStateProps {
   icon?: (props: IconProps) => JSX.Element;
+  /** A 3D picture, instead of the icon */
+  art?: ArtName;
+  size?: "sm" | "md" | "lg";
+  /** Above the title, e.g. progress */
+  eyebrow?: ReactNode;
   title: string;
   description?: string;
   action?: ReactNode;
@@ -434,6 +440,9 @@ interface EmptyStateProps {
 
 export function EmptyState({
   icon: Icon,
+  art,
+  size = "md",
+  eyebrow,
   title,
   description,
   action,
@@ -443,18 +452,31 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center py-12 text-center",
+        "flex flex-col items-center justify-center px-4 text-center",
+        size === "sm" ? "py-5" : "py-10",
         className,
       )}
     >
-      {Icon && <Icon size={40} className={cn("mb-3", t.textTertiary)} />}
-      <p className={cn("text-base font-medium", t.textSecondary)}>{title}</p>
+      {art ? (
+        <Illustration name={art} size={size} className={size === "sm" ? "mb-2" : "mb-5"} />
+      ) : (
+        Icon && <Icon size={40} className={cn("mb-3", t.textTertiary)} />
+      )}
+      {eyebrow}
+      <p
+        className={cn(
+          size === "lg" ? "text-xl font-semibold tracking-tight" : size === "md" ? "text-base font-semibold" : "text-sm font-medium",
+          t.text,
+        )}
+      >
+        {title}
+      </p>
       {description && (
-        <p className={cn("text-sm mt-1 max-w-sm", t.textTertiary)}>
+        <p className={cn("mt-1 max-w-sm", size === "sm" ? "text-xs" : "text-sm", t.textSecondary)}>
           {description}
         </p>
       )}
-      {action && <div className="mt-4">{action}</div>}
+      {action && <div className="mt-5">{action}</div>}
     </div>
   );
 }

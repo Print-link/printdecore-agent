@@ -7,7 +7,6 @@ import {
   Button,
   Input,
   Modal,
-  EmptyState,
 } from "../../../components/ui";
 import {
   Plus,
@@ -20,6 +19,8 @@ import {
 } from "../../../components/icons";
 import { artworkApi, type Artwork, type ArtworkEligibility } from "../../../services/api/artworks";
 import { AlertTriangle } from "../../../components/icons";
+import { PageEmpty } from "../../../components/shared/SetupEmpty";
+import { useShopSetup } from "../../../hooks/useShopSetup";
 
 interface ArtworksViewProps {
   branchId: string;
@@ -40,6 +41,8 @@ export function ArtworksView({ branchId, canManage }: ArtworksViewProps) {
 
   // Delete confirmation
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const { step } = useShopSetup();
 
   const loadArtworks = useCallback(async () => {
     setIsLoading(true);
@@ -120,7 +123,7 @@ export function ArtworksView({ branchId, canManage }: ArtworksViewProps) {
   return (
     <div className="space-y-4">
       {/* Eligibility banner */}
-      {canManage && eligibility && !eligibility.eligible && (
+      {canManage && !step && eligibility && !eligibility.eligible && (
         <div
           className={cn(
             "flex items-start gap-3 p-4 rounded-xl border",
@@ -158,13 +161,13 @@ export function ArtworksView({ branchId, canManage }: ArtworksViewProps) {
 
       {/* Grid */}
       {artworks.length === 0 ? (
-        <EmptyState
-          icon={Palette}
+        <PageEmpty
+          art="artworks"
           title="No artworks yet"
           description={
             canManage && !canCreate
-              ? `Complete ${eligibility ? eligibility.required - eligibility.current : 20} more transactions to unlock artwork posting.`
-              : "Showcase your branch's work by posting artworks for customers to see."
+              ? `Complete ${eligibility ? eligibility.required - eligibility.current : 20} more orders to start posting.`
+              : "Show customers your best work."
           }
           action={
             canManage && canCreate ? (
@@ -175,7 +178,7 @@ export function ArtworksView({ branchId, canManage }: ArtworksViewProps) {
                 }}
                 icon={Plus}
               >
-                Create First Artwork
+                Add artwork
               </Button>
             ) : undefined
           }
