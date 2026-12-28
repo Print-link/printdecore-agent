@@ -13,6 +13,7 @@ import { Plus, Search, Sparkles, Upload } from "../../components/icons";
 import { pricingError, shopPricingApi, UNIT_LABEL, type OwnProductRow } from "../../services/api/shopPricing";
 import { OwnProductEditor } from "./pricing/OwnProductEditor";
 import { PricingAssistant } from "./pricing/PricingAssistant";
+import { listDrafts, removeDraft } from "../../lib/serviceDrafts";
 import { NewServicePicker, type PickedListing } from "./pricing/NewServicePicker";
 
 /**
@@ -40,6 +41,15 @@ export default function ShopPricingPage() {
   /** New service: its category is picked first, then the editor opens with it */
   const [picking, setPicking] = useState(false);
   const [listing, setListing] = useState<PickedListing | undefined>(undefined);
+  /** An unfinished new service being carried on */
+  const [draftId, setDraftId] = useState<string | undefined>(undefined);
+  const [discarded, setDiscarded] = useState(0);
+  const drafts = useMemo(
+    () => (branchId && canEdit && editing === undefined ? listDrafts(branchId) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [branchId, canEdit, editing, discarded],
+  );
+  const unfinished = drafts.filter((d) => d.isNew && !services.some((s) => s.id === d.id));
   const picked = useCallback((l: PickedListing) => {
     setPicking(false);
     setListing(l);
@@ -128,6 +138,30 @@ export default function ShopPricingPage() {
         </div>
       )}
 
+      {!isLoading && unfinished.length > 0 && (
+        <div>
+          <p className={cn("text-xs font-semibold uppercase tracking-wide mb-1.5", t.textSecondary)}>Not finished</p>
+          <Card padding="none">
+            <div className={cn("divide-y", t.isDark ? "divide-gray-700" : "divide-gray-100")}>
+              {unfinished.map((d) => (
+                <div key={d.id} className="flex items-center gap-3 px-4 py-3">
+                  <div className="flex-1 min-w-0">
+                    <p className={cn("text-sm font-medium truncate", t.text)}>{d.name || "New service"}</p>
+                    <p className={cn("text-xs", t.textSecondary)}>Kept on this device. Customers can't see it yet.</p>
+                  </div>
+                  <Button size="sm" variant="ghost" onClick={() => {
+                    if (!window.confirm(`Discard ${d.name || "this service"}? What you entered will be lost.`)) return;
+                    removeDraft(branchId, d.id);
+                    setDiscarded((n) => n + 1);
+                  }}>Discard</Button>
+                  <Button size="sm" onClick={() => { setDraftId(d.id); setEditing(null); }}>Continue</Button>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+      )}
+
       {isLoading ? (
         <p className={cn("text-sm", t.textSecondary)}>Loading…</p>
       ) : error ? (
@@ -160,10 +194,14 @@ export default function ShopPricingPage() {
                     <div className="flex-1 min-w-0">
                       <p className={cn("text-sm font-medium truncate", t.text)}>{r.name}</p>
                       <p className={cn("text-xs", t.textSecondary)}>
-                        {[r.subCategory, r.pricingUnit && `Priced ${UNIT_LABEL[r.pricingUnit]}`].filter(Boolean).join(" · ")}
+                        {drafts.some((d) => d.id === r.id)
+                          ? "You have unsaved changes"
+                          : !r.priced && !r.onSale
+                            ? "Add prices so customers can order it"
+                            : [r.subCategory, r.pricingUnit && `Priced ${UNIT_LABEL[r.pricingUnit]}`].filter(Boolean).join(" · ")}
                       </p>
                     </div>
-                    {r.onSale ? <Badge color="green">On sale</Badge> : <Badge color="amber">Needs a price</Badge>}
+                    {r.onSale ? <Badge color="green">On sale</Badge> : <Badge color="amber">Not on sale</Badge>}
                     <Button size="sm" variant="secondary" onClick={() => setEditing(r)}>{canEdit ? "Edit" : "View"}</Button>
                   </div>
                 ))}
@@ -179,10 +217,12 @@ export default function ShopPricingPage() {
           branchId={branchId}
           row={editing}
           listing={editing === null ? listing : undefined}
+          draftId={editing === null ? draftId : undefined}
           canEdit={canEdit}
           onClose={() => {
             setEditing(undefined);
             setListing(undefined);
+            setDraftId(undefined);
           }}
         />
       )}

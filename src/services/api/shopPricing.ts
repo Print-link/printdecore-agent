@@ -263,8 +263,9 @@ export const shopPricingApi = {
     (await apiClient.patch<Ok<CatalogMedia>>(`${base(branchId)}/own-products/${productId}/media/${mediaId}`, patch)).data.data,
   removeMedia: async (branchId: string, productId: string, mediaId: string) =>
     (await apiClient.delete(`${base(branchId)}/own-products/${productId}/media/${mediaId}`)).data,
-  createOwnProduct: async (branchId: string, input: OwnProductInput) =>
-    (await apiClient.post<Ok<{ product: ProductDefinition; subCategoryId: string }>>(`${base(branchId)}/own-products`, input)).data.data,
+  /** With prices it goes live in the same call; `live` is missing if the server only made the service */
+  createOwnProduct: async (branchId: string, input: OwnProductInput & { id?: string; prices?: ServicePrices }) =>
+    (await apiClient.post<Ok<OwnServiceDetail & { live?: boolean }>>(`${base(branchId)}/own-products`, input)).data.data,
   updateOwnProduct: async (branchId: string, productId: string, input: Partial<OwnProductInput>) =>
     (await apiClient.put<Ok<{ product: ProductDefinition; subCategoryId: string }>>(`${base(branchId)}/own-products/${productId}`, input)).data.data,
   removeOwnProduct: async (branchId: string, productId: string) => (await apiClient.delete(`${base(branchId)}/own-products/${productId}`)).data,
