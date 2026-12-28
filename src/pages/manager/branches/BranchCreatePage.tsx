@@ -124,12 +124,19 @@ export default function BranchCreatePage() {
 
 			return newBranch;
 		},
-		onSuccess: () => {
+		onSuccess: (newBranch) => {
+			let first = false;
 			if (user?.id) {
-				queryClient.invalidateQueries({ queryKey: ["branches", user.id] });
+				const key = ["branches", user.id];
+				const before = queryClient.getQueryData<Branch[]>(key);
+				first = before?.length === 0;
+				// Known straight away, even if the reload below fails
+				queryClient.setQueryData<Branch[]>(key, (old) => (old ? [...old.filter((b) => b.id !== newBranch.id), newBranch] : old));
+				queryClient.invalidateQueries({ queryKey: key });
 			}
-			success("Branch created successfully", "Branch Created", 4000);
-			navigate("/app/branches");
+			success("Your branch is ready.", "Branch created", 4000);
+			// A new shop carries on with its next setup step on Home
+			navigate(first ? "/app/home" : "/app/branches");
 		},
 		onError: (error: unknown) => {
 			const errorMessage =
@@ -259,9 +266,9 @@ export default function BranchCreatePage() {
 				theme === "dark" ? "bg-gray-900" : "bg-gray-50"
 			}`}
 		>
-			<div className="max-w-4xl mx-auto p-6">
+			<div className="max-w-4xl mx-auto p-1 sm:p-6">
 				<BranchFormHeader
-					title="Create New Branch"
+					title="Create branch"
 					description={STEPS[currentStep - 1].description}
 					onBack={handleCancel}
 				/>
@@ -269,7 +276,6 @@ export default function BranchCreatePage() {
 				<BranchFormStepper steps={STEPS} currentStep={currentStep} />
 
 				<div
-					id="walkthrough-branch-form"
 					className={`p-6 rounded-lg mb-6 ${
 						theme === "dark"
 							? "bg-gray-800 border border-gray-700"

@@ -20,18 +20,21 @@ import {
   MapPin,
   Clock,
   Store,
+  CreditCard,
 } from "../../../components/icons";
+import PaymentSettingsSection from "./PaymentSettingsSection";
+import { SetupCard } from "../../../components/shared/SetupEmpty";
+import { useShopSetup } from "../../../hooks/useShopSetup";
 import MarketplaceSettings from "./MarketplaceSettings";
 import SidebarTabLayout, {
   type SidebarTab,
 } from "../../../components/layouts/SidebarTabLayout";
 
-// Payouts live under Marketplace: only self-managed shops are paid directly
-// (Paystack split); Printdecore collects for managed shops.
 const tabs: SidebarTab[] = [
   { id: "basic", label: "Basic Info", icon: Info },
   { id: "location", label: "Location", icon: MapPin },
   { id: "hours", label: "Hours", icon: Clock },
+  { id: "payments", label: "Payment method", icon: CreditCard },
   { id: "marketplace", label: "Marketplace", icon: Store },
 ];
 
@@ -41,7 +44,8 @@ export default function BranchInfoSettings() {
   const t = useThemeClasses();
   const { success, error: showError } = useToast();
   const queryClient = useQueryClient();
-
+  const { step } = useShopSetup();
+  const isManager = user?.role === "manager";
 
   const {
     formData,
@@ -222,7 +226,8 @@ export default function BranchInfoSettings() {
     <SidebarTabLayout
       title="Branch"
       basePath="/app/branch-info"
-      tabs={tabs}
+      // Where the shop is paid is the owner's to see and change
+      tabs={isManager ? tabs : tabs.filter((tab) => tab.id !== "payments")}
       defaultTab="basic"
     >
       {(activeTab) => (
@@ -288,11 +293,23 @@ export default function BranchInfoSettings() {
             </Section>
           )}
 
+          {activeTab === "payments" && (
+            <Section>
+              <PageHeader
+                title="Payment method"
+                description={`The account ${branch.name} is paid into`}
+              />
+              <div className="max-w-2xl mt-6 space-y-6">
+                {step === "services" && <SetupCard step="services" />}
+                <PaymentSettingsSection key={branch.id} branchId={branch.id} branchName={branch.name} />
+              </div>
+            </Section>
+          )}
+
           {activeTab === "marketplace" && (
             <MarketplaceSettings
               branchId={branch.id}
-              branchName={branch.name}
-              canManagePayouts={user?.role === "manager"}
+              canManagePayouts={isManager}
             />
           )}
         </>

@@ -6,16 +6,17 @@ import { useToast } from '../../contexts/ToastContext';
 import { usePermissions, PERMISSIONS } from '../../hooks/usePermissions';
 import { apiService } from '../../services/api';
 import {
-  Shield, Users, Clock, ChevronDown, ChevronRight, Plus,
+  Shield, Clock, ChevronDown, ChevronRight, Plus,
   Save,
 } from '../../components/icons';
-import { Card, PageHeader, Button, Badge, Tabs, Avatar, EmptyState } from '../../components/ui';
+import { Card, PageHeader, Button, Badge, Tabs, Avatar } from '../../components/ui';
 import { AccessControlSkeleton, ActivityLogSkeleton } from '../../components/ui/skeletons';
 import { useThemeClasses } from '../../lib/theme';
 import { cn } from '../../lib/utils';
 import PermissionPicker from '../../components/user-management/PermissionPicker';
 import InviteUserModal from '../../components/user-management/InviteUserModal';
 import type { Permission } from '../../types';
+import { PageEmpty } from '../../components/shared/SetupEmpty';
 
 type TabKey = 'users' | 'activity';
 
@@ -148,7 +149,7 @@ export default function AccessControlPage() {
             <AccessControlSkeleton />
           ) : branchUsers.length === 0 ? (
             <Card>
-              <EmptyState icon={Users} title="No users assigned to this branch yet." />
+              <PageEmpty art="team" title="No staff on this branch yet" description="Invite them from Team." />
             </Card>
           ) : (
             branchUsers.map((u: any) => {
@@ -226,7 +227,7 @@ export default function AccessControlPage() {
             <ActivityLogSkeleton />
           ) : !activityData?.logs?.length ? (
             <Card>
-              <EmptyState icon={Clock} title="No activity logged for this branch yet." />
+              <PageEmpty art="activity" title="No activity yet" description="What your team does shows up here." />
             </Card>
           ) : (
             <>

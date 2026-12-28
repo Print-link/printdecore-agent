@@ -6,7 +6,7 @@ import { useBranchStore } from '../../stores/branchStore';
 import { usePermissions, PERMISSIONS } from '../../hooks/usePermissions';
 import { apiService } from '../../services/api';
 import { Search, RefreshCw } from "../../components/icons";
-import { Card, IconButton, StatusBadge, EmptyState, Input } from '../../components/ui';
+import { Button, Card, IconButton, StatusBadge, EmptyState, Input } from '../../components/ui';
 import { OrdersListSkeleton } from '../../components/ui/skeletons';
 import { useThemeClasses } from '../../lib/theme';
 import { cn, formatCurrency } from '../../lib/utils';
@@ -18,6 +18,7 @@ import { STAGE_STATUSES, STAGE_LABELS, isOpenStatus } from "../../lib/orderStage
 import { isJobOffer, needsQuote, waitingSince } from "../../lib/quoteUrgency";
 import { JobOffersPanel } from "../../components/shared/job-offers";
 import { QuoteNeededPill, QuoteQueueBar, UrgencyEdge, WaitingFor } from "../../components/shared/order-detail";
+import { PageEmpty } from '../../components/shared/SetupEmpty';
 
 /**
  * The filter lives in the link (?filter=), so Home can open the list already
@@ -73,6 +74,7 @@ export default function OrdersPage() {
 	const {
 		data: allOrders = [],
 		isLoading,
+		isError,
 		refetch,
 	} = useQuery({
 		queryKey: ["branchOrders", branchId],
@@ -131,6 +133,9 @@ export default function OrdersPage() {
 			.sort((a, b) => new Date(waitingSince(a)).getTime() - new Date(waitingSince(b)).getTime());
 		return [...waiting, ...filtered.filter((o) => !needsQuote(o))];
 	}, [orders, searchQuery, statusFilter]);
+
+	/** The shop has never had an order, as opposed to none matching */
+	const none = !isLoading && !isError && orders.length === 0;
 
 	// How many open orders sit at each stage, shown in the filter
 	const stageCounts = Object.fromEntries(
@@ -227,7 +232,9 @@ export default function OrdersPage() {
 						'flex-col overflow-hidden transition-all duration-300',
 						selectedOrder
 							? cn('hidden lg:flex w-full lg:w-[380px] xl:w-[420px] lg:max-w-[420px] lg:min-w-[380px] lg:border-r', t.border)
-							: 'flex flex-1 min-h-0 lg:flex-initial w-full max-w-full lg:max-w-[600px]'
+							: 'flex flex-1 min-h-0 lg:flex-initial w-full max-w-full lg:max-w-[600px]',
+						// Nothing to open beside it, so it takes the whole width
+						none && !selectedOrder && 'lg:max-w-none lg:flex-1'
 					)}
 				>
 					<div className="flex-1 overflow-y-auto overflow-x-hidden pr-1 pb-4">
@@ -240,9 +247,17 @@ export default function OrdersPage() {
 						{isLoading ? (
 							<OrdersListSkeleton />
 						) : filteredOrders.length === 0 ? (
-							<Card>
-								<EmptyState title="No orders found" />
-							</Card>
+							none ? (
+								<PageEmpty art="orders" title="No orders yet" description="New orders show up here." />
+							) : isError && orders.length === 0 ? (
+								<EmptyState
+									title="Couldn't load your orders"
+									description="Check your connection and try again."
+									action={<Button onClick={() => refetch()}>Try again</Button>}
+								/>
+							) : (
+								<EmptyState art="search" title="No orders found" description="Try a different search or filter." />
+							)
 						) : (
 							<div className="space-y-2">
 								{filteredOrders.map((order) => {
@@ -338,11 +353,12 @@ export default function OrdersPage() {
 				/>
 
 				{/* Empty State when no order selected */}
-				{!selectedOrder && (
+				{!selectedOrder && !none && (
 					<div className={cn('hidden lg:flex flex-1 items-center justify-center', t.surfaceInset)}>
 						<EmptyState
-							title="Select an order to view details"
-							description="Choose an order from the list to see its details and files."
+							art="orders"
+							title="Select an order"
+							description="Its details and files open here."
 						/>
 					</div>
 				)}

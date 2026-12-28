@@ -436,12 +436,12 @@ export function PricingAssistant({ branchId, onClose }: { branchId: string; onCl
 
   return (
     <>
-      <div className={cn("fixed inset-0 bg-black/50 z-50 transition-opacity duration-200", shown ? "opacity-100" : "opacity-0")} onClick={close} />
+      <div className={cn("fixed inset-0 !m-0 bg-black/50 z-50 transition-opacity duration-200", shown ? "opacity-100" : "opacity-0")} onClick={close} />
       <div
         role="dialog"
         aria-label="Pricing assistant"
         className={cn(
-          "fixed inset-0 sm:inset-4 lg:inset-8 z-50 flex flex-col sm:rounded-2xl shadow-2xl overflow-hidden transition-all duration-200",
+          "fixed inset-0 sm:inset-4 lg:inset-8 !m-0 z-50 flex flex-col sm:rounded-2xl shadow-2xl overflow-hidden transition-all duration-200",
           t.isDark ? "bg-gray-900" : "bg-white",
           shown ? "opacity-100 scale-100" : "opacity-0 scale-[0.98]",
         )}

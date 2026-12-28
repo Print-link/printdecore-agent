@@ -4,7 +4,8 @@ import { Link } from 'react-router-dom';
 import { useWhatsAppStore } from '../../../stores/whatsappStore';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { Button, Card } from '../../../components/ui';
-import { CheckCircle, MessageCircle, RefreshCw, Spinner } from '../../../components/icons';
+import { Illustration } from '../../../components/shared/Illustration';
+import { CheckCircle, RefreshCw, Spinner } from '../../../components/icons';
 import { useThemeClasses } from '../../../lib/theme';
 import { cn } from '../../../lib/utils';
 
@@ -75,7 +76,7 @@ export default function ConnectWhatsAppPanel() {
 		return (
 			<Shell>
 				<div className="text-center max-w-sm mx-auto py-6">
-					<MessageCircle size={44} className={cn('mx-auto mb-4', t.textSecondary)} />
+					<Illustration name="messages" className="mx-auto mb-5" />
 					<h2 className={cn('text-lg font-semibold mb-2', t.text)}>WhatsApp isn't linked yet</h2>
 					<p className={cn('text-sm', t.textSecondary)}>
 						{state === 'waiting' || state === 'linking'
@@ -188,8 +189,9 @@ export default function ConnectWhatsAppPanel() {
 function Shell({ children }: { children: React.ReactNode }) {
 	const t = useThemeClasses();
 	return (
-		<div className={cn('h-full overflow-y-auto flex items-center justify-center p-4 md:p-8', t.surfaceInset)}>
-			<Card className="w-full max-w-3xl" padding="lg">
+		<div className={cn('h-full overflow-y-auto flex p-4 md:p-8', t.surfaceInset)}>
+			{/* Auto margins centre it without cutting off the top on a short screen */}
+			<Card className="w-full max-w-3xl m-auto" padding="lg">
 				{children}
 			</Card>
 		</div>

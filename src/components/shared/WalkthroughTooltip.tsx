@@ -1,184 +1,130 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { useWalkthroughStore } from '../../stores/walkthroughStore';
-import type { WalkthroughStep } from '../../stores/walkthroughStore';
-import { useTheme } from '../../contexts/ThemeContext';
-import { X, ChevronRight, Check } from '../icons';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useThemeClasses } from '../../lib/theme';
+import { cn } from '../../lib/utils';
+import { X } from '../icons';
+import { Button } from '../ui';
 
 interface WalkthroughTooltipProps {
-  step: WalkthroughStep;
-  targetId: string;
+  /** Element ids to point at; the first one on screen wins */
+  targets: string[];
+  progress: string;
   title: string;
   content: string;
-  position?: 'top' | 'bottom' | 'left' | 'right';
+  action: string;
+  onAction: () => void;
+  onClose: () => void;
+  onSkip: () => void;
 }
 
-export const WalkthroughTooltip: React.FC<WalkthroughTooltipProps> = ({
-  step,
-  targetId,
-  title,
-  content,
-  position = 'bottom',
-}) => {
-  const { currentStep, nextStep, skipWalkthrough, isActive } = useWalkthroughStore();
-  const { theme } = useTheme();
-  const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
+const GAP = 12;
+const EDGE = 12;
 
-  const updatePosition = useCallback(() => {
-    const element = document.getElementById(targetId);
-    if (element) {
-      setTargetRect(element.getBoundingClientRect());
-    } else {
-      setTargetRect(null);
-    }
-  }, [targetId]);
+/** The first target that's really on screen (the phone menu keeps its items just off it) */
+function findTarget(ids: string[]): DOMRect | null {
+  for (const id of ids) {
+    const r = document.getElementById(id)?.getBoundingClientRect();
+    if (r && r.width > 0 && r.left >= 0 && r.right <= window.innerWidth && r.top >= 0 && r.bottom <= window.innerHeight) return r;
+  }
+  return null;
+}
+
+const same = (a: DOMRect | null, b: DOMRect | null) =>
+  a === b || (!!a && !!b && a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height);
+
+/** One tip of the guide: dims the page around what it points at, with one button that does the step */
+export function WalkthroughTooltip({ targets, progress, title, content, action, onAction, onClose, onSkip }: WalkthroughTooltipProps) {
+  const t = useThemeClasses();
+  const card = useRef<HTMLDivElement>(null);
+  const [target, setTarget] = useState<DOMRect | null>(null);
+  const [size, setSize] = useState({ width: 288, height: 180 });
+  const key = targets.join('|');
 
   useEffect(() => {
-    if (isActive && currentStep === step) {
-      updatePosition();
-      window.addEventListener('scroll', updatePosition, true);
-      window.addEventListener('resize', updatePosition);
-      
-      const interval = setInterval(updatePosition, 1000); // Poll as fallback
+    const update = () => {
+      const next = findTarget(key.split('|'));
+      setTarget((prev) => (same(prev, next) ? prev : next));
+    };
+    update();
+    window.addEventListener('scroll', update, true);
+    window.addEventListener('resize', update);
+    const interval = setInterval(update, 300); // pages and pictures settle after they load
+    return () => {
+      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+      clearInterval(interval);
+    };
+  }, [key]);
 
-      return () => {
-        window.removeEventListener('scroll', updatePosition, true);
-        window.removeEventListener('resize', updatePosition);
-        clearInterval(interval);
-      };
-    }
-  }, [isActive, currentStep, step, updatePosition]);
+  const shown = !!target;
+  useEffect(() => {
+    if (!shown) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [shown, onClose]);
 
-  if (!isActive || currentStep !== step || !targetRect) return null;
+  useLayoutEffect(() => {
+    const el = card.current;
+    if (el) setSize((s) => (s.width === el.offsetWidth && s.height === el.offsetHeight ? s : { width: el.offsetWidth, height: el.offsetHeight }));
+  }, [target, title, content]);
 
-  const getTooltipStyle = () => {
-    const gap = 12;
-    switch (position) {
-      case 'top':
-        return {
-          bottom: window.innerHeight - targetRect.top + gap,
-          left: targetRect.left + targetRect.width / 2,
-          transform: 'translateX(-50%)',
-        };
-      case 'left':
-        return {
-          top: targetRect.top + targetRect.height / 2,
-          right: window.innerWidth - targetRect.left + gap,
-          transform: 'translateY(-50%)',
-        };
-      case 'right':
-        return {
-          top: targetRect.top + targetRect.height / 2,
-          left: targetRect.right + gap,
-          transform: 'translateY(-50%)',
-        };
-      case 'bottom':
-      default:
-        return {
-          top: targetRect.bottom + gap,
-          left: targetRect.left + targetRect.width / 2,
-          transform: 'translateX(-50%)',
-        };
-    }
-  };
+  if (!target) return null;
 
-  const isLastStep = step === 'create-branch-form';
+  // Beside the target if there's room, else under it, else above; always on screen
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const clamp = (v: number, max: number) => Math.max(EDGE, Math.min(v, max - EDGE));
+  const midX = target.left + target.width / 2;
+  const midY = target.top + target.height / 2;
+  const side = target.right + GAP + size.width + EDGE <= vw && target.left < vw / 3 ? 'right' : target.bottom + GAP + size.height + EDGE <= vh ? 'bottom' : 'top';
+  const top = side === 'right' ? clamp(midY - size.height / 2, vh - size.height) : side === 'bottom' ? target.bottom + GAP : Math.max(EDGE, target.top - GAP - size.height);
+  const left = side === 'right' ? target.right + GAP : clamp(midX - size.width / 2, vw - size.width);
+  const arrow =
+    side === 'right'
+      ? { left: -6, top: midY - top - 6 }
+      : { left: Math.max(16, Math.min(midX - left - 6, size.width - 28)), ...(side === 'bottom' ? { top: -6 } : { bottom: -6 }) };
 
+  const block = 'absolute pointer-events-auto';
   return (
     <>
-      {/* Backdrop with hole */}
-      <div className="fixed inset-0 z-[9998] pointer-events-none overflow-hidden">
-        <div 
-          className="absolute bg-black/50 transition-all duration-300 pointer-events-auto"
-          style={{
-            top: 0,
-            left: 0,
-            width: '100vw',
-            height: targetRect.top,
-          }}
-        />
-        <div 
-          className="absolute bg-black/50 transition-all duration-300 pointer-events-auto"
-          style={{
-            top: targetRect.top,
-            left: 0,
-            width: targetRect.left,
-            height: targetRect.height,
-          }}
-        />
-        <div 
-          className="absolute bg-black/50 transition-all duration-300 pointer-events-auto"
-          style={{
-            top: targetRect.top,
-            left: targetRect.right,
-            width: window.innerWidth - targetRect.right,
-            height: targetRect.height,
-          }}
-        />
-        <div 
-          className="absolute bg-black/50 transition-all duration-300 pointer-events-auto"
-          style={{
-            top: targetRect.bottom,
-            left: 0,
-            width: '100vw',
-            height: window.innerHeight - targetRect.bottom,
-          }}
+      {/* The page dimmed, with a hole over the target so it can still be pressed */}
+      <div className="fixed inset-0 z-[9998] pointer-events-none overflow-hidden" aria-hidden="true">
+        <div className={block} style={{ top: 0, left: 0, right: 0, height: target.top }} />
+        <div className={block} style={{ top: target.top, left: 0, width: target.left, height: target.height }} />
+        <div className={block} style={{ top: target.top, left: target.right, right: 0, height: target.height }} />
+        <div className={block} style={{ top: target.bottom, left: 0, right: 0, bottom: 0 }} />
+        <div
+          className="absolute rounded-lg"
+          style={{ top: target.top, left: target.left, width: target.width, height: target.height, boxShadow: '0 0 0 9999px rgb(0 0 0 / 0.5)' }}
         />
       </div>
 
-      {/* Tooltip */}
-      <div 
-        className={`fixed z-[9999] w-72 rounded-2xl shadow-2xl p-5 animate-in fade-in zoom-in duration-300 ${
-          theme === 'dark' ? 'bg-gray-800 border border-gray-700 text-white' : 'bg-white border border-gray-100 text-gray-900'
-        }`}
-        style={getTooltipStyle() as React.CSSProperties}
+      <div
+        ref={card}
+        role="dialog"
+        aria-label={title}
+        className={cn('fixed z-[9999] w-72 max-w-[calc(100vw-24px)] rounded-xl border p-4 shadow-xl', t.isDark ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200')}
+        style={{ top, left }}
       >
-        <button 
-          onClick={skipWalkthrough}
-          className="absolute top-3 right-3 p-1 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors text-gray-400"
+        <span className={cn('absolute h-3 w-3 rotate-45', t.isDark ? 'bg-gray-800' : 'bg-white')} style={arrow} aria-hidden="true" />
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className={cn('absolute right-2 top-2 rounded-lg p-2', t.textTertiary, t.isDark ? 'hover:bg-gray-700' : 'hover:bg-gray-100')}
         >
           <X size={16} />
         </button>
-        
-        <h3 className="text-base font-bold mb-2 flex items-center gap-2">
-          <span className="flex items-center justify-center w-5 h-5 rounded-full bg-amber-400 text-black text-[10px] font-bold">
-            {step === 'welcome' ? 1 : step === 'sidebar-branches' ? 2 : step === 'branches-create' ? 3 : 4}
-          </span>
-          {title}
-        </h3>
-        
-        <p className={`text-sm mb-4 ${theme === 'dark' ? 'text-gray-400' : 'text-gray-600'}`}>
-          {content}
-        </p>
-        
-        <div className="flex items-center justify-between">
-          <button 
-            onClick={skipWalkthrough}
-            className="text-xs font-medium text-gray-400 hover:text-gray-500"
-          >
-            Skip Guide
+        <p className={cn('text-xs font-medium', t.textSecondary)}>{progress}</p>
+        <h3 className={cn('mt-1 pr-6 text-base font-semibold', t.text)}>{title}</h3>
+        <p className={cn('mt-1 text-sm', t.textSecondary)}>{content}</p>
+        <div className="mt-4 flex items-center justify-between gap-3">
+          <button type="button" onClick={onSkip} className={cn('py-2 text-sm hover:underline', t.textSecondary)}>
+            Skip guide
           </button>
-          <button 
-            onClick={nextStep}
-            className="flex items-center gap-1 px-4 py-2 bg-amber-400 hover:bg-amber-500 text-black rounded-lg text-sm font-bold transition-all shadow-md active:scale-95"
-          >
-            {isLastStep ? 'Finish' : 'Next'}
-            {isLastStep ? <Check size={16} /> : <ChevronRight size={16} />}
-          </button>
+          <Button onClick={onAction}>{action}</Button>
         </div>
-
-        {/* Arrow */}
-        <div 
-          className={`absolute w-3 h-3 rotate-45 ${
-            theme === 'dark' ? 'bg-gray-800 border-l border-t border-gray-700' : 'bg-white border-l border-t border-gray-100 shadow-[-5px_-5px_5px_-2px_rgba(0,0,0,0.05)]'
-          }`}
-          style={{
-            ...((position === 'bottom' ? { top: -6, left: '50%', marginLeft: -6 } : 
-                position === 'top' ? { bottom: -6, left: '50%', marginLeft: -6 } :
-                position === 'right' ? { left: -6, top: '50%', marginTop: -6 } :
-                { right: -6, top: '50%', marginTop: -6 }))
-          } as React.CSSProperties}
-        />
       </div>
     </>
   );
-};
+}

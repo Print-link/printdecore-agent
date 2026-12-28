@@ -9,7 +9,10 @@ import { usePermissions, PERMISSIONS } from "../../hooks/usePermissions";
 import { useMyBranches, useSwitchBranch } from "../../hooks/useBranchScope";
 import { getVendorHome, type HomePeriod, type VendorHome, type Compared, type PipelineStage } from "../../services/api/vendorHome";
 import { JobOffersPanel } from "../../components/shared/job-offers";
-import { StatusBadge } from "../../components/ui";
+import { SetupCard, SetupEmpty } from "../../components/shared/SetupEmpty";
+import type { ArtName } from "../../components/shared/Illustration";
+import { useShopSetup } from "../../hooks/useShopSetup";
+import { EmptyState, StatusBadge } from "../../components/ui";
 import {
   ArrowRight,
   CheckCircle,
@@ -80,8 +83,9 @@ export default function HomePage() {
   const { isManager, hasPermission } = usePermissions();
   const { chats, isConnected } = useWhatsAppStore();
   const { switchTo } = useSwitchBranch();
-  const { data: branches } = useMyBranches();
+  const { data: branches, isError: branchesFailed, refetch: refetchBranches } = useMyBranches();
   const [period, setPeriod] = useState<HomePeriod>("7d");
+  const { step } = useShopSetup();
 
   // Clerks are tied to their branch; the API scopes them to it
   const branchId = isManager ? selectedBranch?.id ?? null : user?.branch_id ?? null;
@@ -98,6 +102,8 @@ export default function HomePage() {
 
   const unread = isConnected ? chats.reduce((sum, c) => sum + c.unreadCount, 0) : 0;
   const allBranches = isManager && !selectedBranch && (data?.branchCount ?? 0) > 1;
+  // Nothing has happened yet, so setup is the whole page
+  const quiet = !!data && data.recentOrders.length === 0 && data.pipeline.every((p) => p.count === 0);
   const previousLabel = PERIODS.find((p) => p.value === period)!.previous;
 
   /** Order lists are per branch; with all branches showing, open the order's own */
@@ -126,18 +132,23 @@ export default function HomePage() {
         </p>
       </header>
 
-      {isLoading ? (
+      {step === "branch" || (step && quiet) ? (
+        <div className={cn("rounded-xl", t.surface)}>
+          <SetupEmpty step={step} className="sm:py-14" />
+        </div>
+      ) : !data && !isError && !branchesFailed ? (
+        // Also while the branch is still being picked, before the request starts
         <HomeSkeleton />
-      ) : isError || !data ? (
+      ) : !data ? (
         <div className={cn("rounded-xl p-8 text-center", t.surface)}>
           <p className={t.text}>Couldn't load your Home.</p>
-          <button onClick={() => refetch()} className="mt-3 text-sm font-medium text-amber-600 hover:underline">
+          <button onClick={() => (branchesFailed ? refetchBranches() : refetch())} className="mt-3 text-sm font-medium text-amber-600 hover:underline">
             Try again
           </button>
         </div>
       ) : (
         <>
-          {isManager && data.setup && !data.setup.live && <SetupBanner setup={data.setup} />}
+          {step ? <SetupCard step={step} /> : isManager && data.setup && !data.setup.live && <SetupBanner setup={data.setup} />}
 
           <JobOffersPanel showTaken={false} />
 
@@ -211,6 +222,9 @@ function Panel({
 
 /* ─── Setup: one line until opened ──────────────────────────────────────── */
 
+/** The payment method has its own page now; the server still points at Marketplace */
+const linkOf = (item: { key: string; link: string | null }) => (item.key === "payouts" ? "/app/branch-info/payments" : item.link);
+
 function SetupBanner({ setup }: { setup: NonNullable<VendorHome["setup"]> }) {
   const t = useThemeClasses();
   const navigate = useNavigate();
@@ -283,7 +297,7 @@ function SetupBanner({ setup }: { setup: NonNullable<VendorHome["setup"]> }) {
           {next?.link && next.owner !== "ops" && (
             <button
               type="button"
-              onClick={() => navigate(next.link!)}
+              onClick={() => navigate(linkOf(next)!)}
               className="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-500 text-black text-sm font-semibold"
             >
               Continue
@@ -309,7 +323,7 @@ function SetupBanner({ setup }: { setup: NonNullable<VendorHome["setup"]> }) {
                 <button
                   type="button"
                   disabled={!clickable}
-                  onClick={() => clickable && navigate(item.link!)}
+                  onClick={() => clickable && navigate(linkOf(item)!)}
                   className={cn(
                     "w-full flex items-start gap-3 py-2 text-left rounded-lg",
                     clickable && "hover:underline",
@@ -597,7 +611,7 @@ function SalesTrend({ data }: { data: VendorHome }) {
   const grid = t.isDark ? "#374151" : "#f3f4f6";
   const axis = t.isDark ? "#9ca3af" : "#6b7280";
   const any = data.series.some((s) => s.sales > 0 || s.orders > 0);
-  if (!any) return <Empty text="No sales in this period yet" />;
+  if (!any) return <Empty art="reports" text="No sales in this period yet" />;
   return (
     <ResponsiveContainer width="100%" height="100%">
       <AreaChart data={data.series} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
@@ -641,8 +655,8 @@ function TopProducts({ data }: { data: VendorHome }) {
   const max = Math.max(...data.topProducts.map((p) => p.sales), 1);
   if (!data.topProducts.length) {
     return (
-      <div className="h-32 lg:h-52 mt-2">
-        <Empty text="Your best sellers will show here" />
+      <div className="lg:h-52 mt-2">
+        <Empty art="services" text="No best sellers yet" />
       </div>
     );
   }
@@ -774,21 +788,14 @@ function RecentOrders({
           </table>
         </div>
       ) : (
-        <div className="h-40 p-5">
-          <Empty text="No orders yet. They'll appear here as customers order." />
-        </div>
+        <Empty art="orders" text="No orders yet" />
       )}
     </Panel>
   );
 }
 
-function Empty({ text }: { text: string }) {
-  const t = useThemeClasses();
-  return (
-    <div className={cn("h-full flex items-center justify-center rounded-lg border border-dashed text-sm text-center px-4", t.border, t.textTertiary)}>
-      {text}
-    </div>
-  );
+function Empty({ art, text }: { art: ArtName; text: string }) {
+  return <EmptyState art={art} size="sm" title={text} className="h-full" />;
 }
 
 function HomeSkeleton() {

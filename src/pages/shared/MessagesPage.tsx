@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useWhatsAppStore } from '../../stores/whatsappStore';
-import { Search, MessageCircle, Pin, Archive, ArchiveRestore, BellOff, Bell, PinSlash, CheckCircle } from '../../components/icons';
+import { Search, Pin, Archive, ArchiveRestore, BellOff, Bell, PinSlash, CheckCircle, SpinnerRing } from '../../components/icons';
 import { Avatar, EmptyState } from '../../components/ui';
 import { useThemeClasses } from '../../lib/theme';
 import { cn, formatCount } from '../../lib/utils';
@@ -11,6 +11,8 @@ import { chatListTime, plainPreview } from './messages/chatDisplay';
 import { formatMoney, onQuotePaid, prefetchChatQuotes } from './messages/useChatQuotes';
 import type { WhatsAppQuote } from '../../services/api/whatsappQuotes';
 import { useToast } from '../../contexts/ToastContext';
+import { SetupCard, SetupEmpty } from '../../components/shared/SetupEmpty';
+import { useShopSetup } from '../../hooks/useShopSetup';
 
 type ChatFilter = 'all' | 'unread' | 'archived';
 
@@ -81,6 +83,7 @@ export default function MessagesPage() {
 		return () => window.removeEventListener('click', close);
 	}, [contextMenu]);
 
+	const { step, status: setupStatus } = useShopSetup();
 	const filteredChats = chats
 		.filter((chat) => {
 			// Filter by archived state
@@ -103,7 +106,19 @@ export default function MessagesPage() {
 	const unreadChats = chats.filter(c => !c.isArchived && c.unreadCount > 0).length;
 
 	// Link by QR right here; the inbox takes over as soon as it's connected
-	if (!isConnected) return <ConnectWhatsAppPanel />;
+	// Chats and quotes belong to a branch, so that comes first
+	if (!isConnected) {
+		if (step === 'branch') return <SetupEmpty step="branch" />;
+		// Opening the connect panel asks for a code, so wait until we know there's a branch
+		if (setupStatus === 'loading') return <div className="flex justify-center py-24"><SpinnerRing size={28} /></div>;
+		if (!step) return <ConnectWhatsAppPanel />;
+		return (
+			<div className="flex flex-col gap-4 md:h-full">
+				<SetupCard step={step} />
+				<div className="md:min-h-0 md:flex-1"><ConnectWhatsAppPanel /></div>
+			</div>
+		);
+	}
 
 	return (
 		<div className={cn('flex h-full overflow-hidden', t.surfaceInset)}>
@@ -170,11 +185,10 @@ export default function MessagesPage() {
 					{chats.length === 0 && isSyncingChats ? (
 						<ChatListSkeleton />
 					) : filteredChats.length === 0 ? (
-						<div className={cn('px-8 py-12 text-center', t.textSecondary)}>
-							<p className="text-sm">
-								{searchQuery ? 'No conversations match your search' : filter === 'unread' ? 'You are all caught up' : 'No conversations yet'}
-							</p>
-						</div>
+						<EmptyState
+							art={searchQuery ? 'search' : 'messages'}
+							title={searchQuery ? 'No conversations found' : filter === 'unread' ? "You're all caught up" : 'No conversations yet'}
+						/>
 					) : (
 						<ul className="px-2 pb-2">
 							{filteredChats.map((chat) => {
@@ -289,8 +303,8 @@ export default function MessagesPage() {
 				) : (
 					<div className={cn('flex-1 flex items-center justify-center', t.surfaceInset)}>
 						<EmptyState
-							icon={MessageCircle}
-							title="Select a conversation to start messaging"
+							art="messages"
+							title="Select a conversation"
 						/>
 					</div>
 				)}

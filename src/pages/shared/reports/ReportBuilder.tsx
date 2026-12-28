@@ -202,7 +202,7 @@ export default function ReportBuilder() {
 	if (catalogQuery.isError || savedQuery.isError) {
 		return (
 			<EmptyState
-				icon={FileText}
+				art="reports"
 				title={savedQuery.isError ? "This report isn't available" : "Reports couldn't load"}
 				description={errorMessage(savedQuery.error ?? catalogQuery.error)}
 				action={<Button onClick={() => navigate(BASE)}>Back to reports</Button>}
@@ -379,7 +379,7 @@ export default function ReportBuilder() {
 					{resultQuery.isError && !result ? (
 						<div className={cn("rounded-2xl border p-8", t.isDark ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200")}>
 							<EmptyState
-								icon={FileText}
+								art="reports"
 								title="This report couldn't run"
 								description={errorMessage(resultQuery.error)}
 								action={<Button onClick={() => resultQuery.refetch()}>Try again</Button>}

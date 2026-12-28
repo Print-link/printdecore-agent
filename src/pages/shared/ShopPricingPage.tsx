@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "../../stores/authStore";
 import { useBranchStore } from "../../stores/branchStore";
@@ -6,7 +7,9 @@ import { useThemeClasses } from "../../lib/theme";
 import { cn } from "../../lib/utils";
 import { usePermissions } from "../../hooks/usePermissions";
 import { Badge, Button, Card, EmptyState, PageHeader } from "../../components/ui";
-import { Plus, Search, Sparkles, Tag, Upload } from "../../components/icons";
+import { SetupEmpty } from "../../components/shared/SetupEmpty";
+import { useShopSetup } from "../../hooks/useShopSetup";
+import { Plus, Search, Sparkles, Upload } from "../../components/icons";
 import { pricingError, shopPricingApi, UNIT_LABEL, type OwnProductRow } from "../../services/api/shopPricing";
 import { OwnProductEditor } from "./pricing/OwnProductEditor";
 import { PricingAssistant } from "./pricing/PricingAssistant";
@@ -23,6 +26,8 @@ export default function ShopPricingPage() {
   const t = useThemeClasses();
   const branchId: string | undefined = isClerk ? user?.branch_id : selectedBranch?.id;
   const canEdit = !isClerk;
+  const { step } = useShopSetup();
+  const [params, setParams] = useSearchParams();
 
   const { data: services = [], isLoading, error } = useQuery({
     queryKey: ["shopPricing", branchId, "ownProducts"],
@@ -42,12 +47,27 @@ export default function ShopPricingPage() {
   }, []);
   const [search, setSearch] = useState("");
 
+  // ?add=1 opens a new service (the setup button, from any page)
+  const add = params.get("add");
+  useEffect(() => {
+    if (!add || !branchId) return;
+    if (canEdit) setPicking(true);
+    setParams((p) => {
+      p.delete("add");
+      return p;
+    }, { replace: true });
+  }, [add, branchId, canEdit, setParams]);
+
   const groups = useMemo(() => {
     const rows = services.filter((p) => !search || p.name.toLowerCase().includes(search.toLowerCase()));
     const byCategory = new Map<string, OwnProductRow[]>();
     for (const r of rows) byCategory.set(r.category, [...(byCategory.get(r.category) ?? []), r]);
     return [...byCategory.entries()];
   }, [services, search]);
+
+  // Nothing here yet: the page has one way forward, not three
+  const empty = !isLoading && !error && services.length === 0;
+  const tools = canEdit && !(empty && step);
 
   if (!branchId) {
     return (
@@ -63,7 +83,7 @@ export default function ShopPricingPage() {
         title="Pricing"
         description="What your shop prints and what it costs. Changes go live as soon as you save."
         actions={
-          canEdit ? (
+          tools ? (
             <div className="flex flex-wrap gap-2">
               <Button variant="secondary" icon={Plus} onClick={() => setPicking(true)}>New service</Button>
               <Button icon={Sparkles} onClick={() => setAssistantOpen(true)}>Set up with AI</Button>
@@ -72,7 +92,7 @@ export default function ShopPricingPage() {
         }
       />
 
-      {canEdit && (
+      {tools && (
         <button
           type="button"
           onClick={() => setAssistantOpen(true)}
@@ -113,11 +133,20 @@ export default function ShopPricingPage() {
       ) : error ? (
         <p className="text-sm text-red-500">{pricingError(error).message}</p>
       ) : services.length === 0 ? (
-        <EmptyState
-          icon={Tag}
-          title="No services yet"
-          description="Add what you print — by hand with “New service”, or upload your price list and let AI do it."
-        />
+        step ? (
+          <SetupEmpty
+            step={step}
+            secondary={
+              step === "services" && canEdit ? (
+                <button type="button" onClick={() => setAssistantOpen(true)} className={cn("py-1 text-sm hover:underline", t.textSecondary)}>
+                  Or upload a price list
+                </button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <EmptyState art="services" title="No services yet" description="Add what you print and what it costs." />
+        )
       ) : groups.length === 0 ? (
         <p className={cn("text-sm", t.textSecondary)}>None match your search.</p>
       ) : (

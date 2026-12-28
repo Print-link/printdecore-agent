@@ -1,15 +1,14 @@
+import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useThemeClasses } from "../../../lib/theme";
 import { useToast } from "../../../contexts/ToastContext";
 import { cn } from "../../../lib/utils";
-import { Card, PageHeader, Section } from "../../../components/ui";
+import { Button, Card, PageHeader, Section } from "../../../components/ui";
 import { CheckCircle, Spinner, Store } from "../../../components/icons";
 import { branchApi, type BranchMarketplaceStatus } from "../../../services/api/branches";
-import PaymentSettingsSection from "./PaymentSettingsSection";
 
 interface MarketplaceSettingsProps {
 	branchId: string;
-	branchName: string;
 	/** Payout setup is a manager-only action on the backend. */
 	canManagePayouts: boolean;
 }
@@ -33,10 +32,11 @@ const headline = (s: BranchMarketplaceStatus) => {
 
 /**
  * Selling directly to customers: where the shop stands, the steps left, the
- * pause switch, and (for self-managed shops) where customer payments land.
+ * pause switch, and a way to the payment method.
  */
-export default function MarketplaceSettings({ branchId, branchName, canManagePayouts }: MarketplaceSettingsProps) {
+export default function MarketplaceSettings({ branchId, canManagePayouts }: MarketplaceSettingsProps) {
 	const t = useThemeClasses();
+	const navigate = useNavigate();
 	const { success, error: showError } = useToast();
 	const queryClient = useQueryClient();
 	const queryKey = ["branchMarketplace", branchId];
@@ -152,13 +152,17 @@ export default function MarketplaceSettings({ branchId, branchName, canManagePay
 				)}
 
 				{selfManaged && canManagePayouts && (
-					<div>
-						<p className={cn("text-sm font-semibold mb-1", t.text)}>Payouts</p>
-						<p className={cn("text-xs mb-3", t.textSecondary)}>
-							Customer payments are split by Paystack: your share goes straight to this account, usually the next business day.
-						</p>
-						<PaymentSettingsSection branchId={branchId} branchName={branchName} />
-					</div>
+					<Card>
+						<div className="flex items-center justify-between gap-4">
+							<div>
+								<p className={cn("text-sm font-medium", t.text)}>Payment method</p>
+								<p className={cn("text-xs", t.textSecondary)}>
+									Paystack sends your share of each payment to this account, usually the next business day.
+								</p>
+							</div>
+							<Button variant="secondary" onClick={() => navigate("/app/branch-info/payments")}>Open</Button>
+						</div>
+					</Card>
 				)}
 			</div>
 		</Section>
