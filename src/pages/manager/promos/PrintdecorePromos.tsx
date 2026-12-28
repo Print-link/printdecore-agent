@@ -1,15 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Document, Page, pdfjs } from "react-pdf";
 import { Button, Card, Modal } from "../../../components/ui";
-import { discountApi, type ShopPromo } from "../../../services/api/discounts";
+import { useShopPromos, type BranchPromo as Promo } from "../../../hooks/useShopPromos";
+import { discountApi } from "../../../services/api/discounts";
 import { useThemeClasses } from "../../../lib/theme";
 import { cn } from "../../../lib/utils";
 import type { Branch } from "../../../types";
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
-
-type Promo = ShopPromo & { branchId: string; branchName: string };
 
 const cedis = (n: number) => `GHS ${n.toLocaleString("en-GH", { maximumFractionDigits: 2 })}`;
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -18,16 +17,9 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "n
 export function PrintdecorePromos({ branches }: { branches: Branch[] }) {
 	const theme = useThemeClasses();
 	const [viewing, setViewing] = useState<Promo | null>(null);
-	const { data: promos = [] } = useQuery({
-		queryKey: ["shop-promos", branches.map((b) => b.id)],
-		queryFn: async (): Promise<Promo[]> =>
-			(
-				await Promise.all(
-					branches.map(async (b) => (await discountApi.getShopPromos(b.id)).map((p) => ({ ...p, branchId: b.id, branchName: b.name }))),
-				)
-			).flat(),
-		enabled: branches.length > 0,
-	});
+	const { promos, markSeen } = useShopPromos();
+	// On screen now, so the alert has done its job
+	useEffect(markSeen, [markSeen]);
 
 	if (!promos.length) return null;
 	return (

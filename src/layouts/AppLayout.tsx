@@ -39,6 +39,7 @@ import { RequireBranch } from "../components/shared/RequireBranch";
 import { useAutoScope, isBranchOnlyPath } from "../hooks/useBranchScope";
 import { settlementsApi } from "../services/api/settlements";
 import { shopPricingApi } from "../services/api/shopPricing";
+import { useShopPromos } from "../hooks/useShopPromos";
 import { SetupGuide } from "../components/shared/SetupGuide";
 import { SetupEmpty } from "../components/shared/SetupEmpty";
 import { MENU_BUTTON_ID, SETUP_NAV_ID } from "../lib/shopSetup";
@@ -267,6 +268,8 @@ export default function AppLayout() {
     return levels.includes("late") ? "late" : levels.includes("due") ? "due" : "new";
   }, [quoteQueue, now]);
 
+  const newPromoCount = useShopPromos().unseen.length;
+
   const sections = useMemo(() => {
     const unreadMessagesCount = isConnected
       ? chats.reduce((sum, chat) => sum + chat.unreadCount, 0)
@@ -319,7 +322,12 @@ export default function AppLayout() {
         items: [
           can(PERMISSIONS.SERVICES_VIEW) && { path: "/app/pricing", label: "Products and prices", icon: Tag, id: SETUP_NAV_ID.services },
           can(PERMISSIONS.SERVICES_VIEW) && { path: "/app/artworks", label: "Art works", icon: Palette },
-          isManager && { path: "/app/marketing", label: "Marketing", icon: TrendingUp },
+          isManager && {
+            path: "/app/marketing",
+            label: "Marketing",
+            icon: TrendingUp,
+            badges: newPromoCount > 0 ? [{ count: newPromoCount, tone: "amber", label: `${newPromoCount} new discount${newPromoCount === 1 ? "" : "s"}` }] : [],
+          },
           can(PERMISSIONS.REPORTS_VIEW) && { path: "/app/reports", label: "Reports", icon: FileText },
         ],
       },
@@ -361,6 +369,7 @@ export default function AppLayout() {
     isConnected,
     chats,
     hasNoPaymentMethod,
+    newPromoCount,
   ]);
 
   const handleLogout = async () => {
