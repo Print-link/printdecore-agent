@@ -252,10 +252,17 @@ export const REPORT_TEMPLATES: ReportTemplate[] = [
 	},
 	{
 		key: "payment_methods",
-		name: "Cash and online payments",
+		name: "Payment methods",
 		description: "How your customers pay",
 		icon: "card",
 		config: base({ dataset: "orders", measures: ["revenue", "paid_orders"], dimensions: ["payment_type"] }),
+	},
+	{
+		key: "sales_channels",
+		name: "Walk-in and online sales",
+		description: "What your counter brings in next to your orders",
+		icon: "receipt",
+		config: base({ dataset: "orders", measures: ["revenue", "paid_orders"], dimensions: ["channel"] }),
 	},
 	{
 		key: "delivery_pickup",

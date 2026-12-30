@@ -5,6 +5,7 @@ import { PERMISSIONS } from "../hooks/usePermissions";
 const HomePage = lazy(() => import("../pages/shared/HomePage"));
 const ToHome = lazy(() => import("../pages/shared/ToHome"));
 const OrdersPage = lazy(() => import("../pages/shared/OrdersPage"));
+const WalkInSalesPage = lazy(() => import("../pages/shared/WalkInSalesPage"));
 const ArtworksPage = lazy(() => import("../pages/shared/ArtworksPage"));
 const ToPricing = lazy(() => import("../pages/shared/ToPricing"));
 const ShopPricingPage = lazy(() => import("../pages/shared/ShopPricingPage"));
@@ -26,6 +27,11 @@ export const sharedRoutes: RouteConfig[] = [
     path: "orders",
     component: OrdersPage,
     permissions: [PERMISSIONS.ORDERS_VIEW],
+  },
+  {
+    path: "walk-in-sales",
+    component: WalkInSalesPage,
+    permissions: [PERMISSIONS.ORDERS_CREATE],
   },
   // The old Services page: its products and prices now live under Pricing
   { path: "services", component: ToPricing },

@@ -17,6 +17,7 @@ import {
   Building,
   Palette,
   Tag,
+  Banknote,
   Users,
   UserCircle,
   Settings,
@@ -92,7 +93,7 @@ const isOn = (pathname: string, item: Pick<NavItem, "path" | "also">) =>
   [item.path, ...(item.also ?? [])].some((p) => pathname === p || pathname.startsWith(p + "/"));
 
 /** Pages that cover every branch, but have nothing to work on before the first one */
-const NEEDS_A_BRANCH = ["/app/marketing", "/app/user-management"];
+const NEEDS_A_BRANCH = ["/app/walk-in-sales", "/app/marketing", "/app/user-management"];
 
 export default function AppLayout() {
   const { user, logout } = useAuthStore();
@@ -309,6 +310,7 @@ export default function AppLayout() {
             icon: ShoppingBag,
             badges: ordersBadges,
           },
+          can(PERMISSIONS.ORDERS_CREATE) && { path: "/app/walk-in-sales", label: "Walk-in sales", icon: Banknote },
           can(PERMISSIONS.MESSAGES_VIEW) && {
             path: "/app/messages",
             label: "Messages",

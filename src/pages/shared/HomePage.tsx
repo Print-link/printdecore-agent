@@ -12,9 +12,10 @@ import { JobOffersPanel } from "../../components/shared/job-offers";
 import { SetupCard, SetupEmpty } from "../../components/shared/SetupEmpty";
 import { NewPromoAlert } from "../../components/shared/NewPromoAlert";
 import { useShopSetup } from "../../hooks/useShopSetup";
-import { StatusBadge } from "../../components/ui";
+import { Button, StatusBadge } from "../../components/ui";
 import {
   ArrowRight,
+  Banknote,
   CheckCircle,
   Clock,
   AlertTriangle,
@@ -103,7 +104,7 @@ export default function HomePage() {
   const unread = isConnected ? chats.reduce((sum, c) => sum + c.unreadCount, 0) : 0;
   const allBranches = isManager && !selectedBranch && (data?.branchCount ?? 0) > 1;
   // Nothing has happened yet, so setup is the whole page
-  const quiet = !!data && data.recentOrders.length === 0 && data.pipeline.every((p) => p.count === 0);
+  const quiet = !!data && data.recentOrders.length === 0 && data.metrics.orders.current === 0 && data.pipeline.every((p) => p.count === 0);
   const previousLabel = PERIODS.find((p) => p.value === period)!.previous;
 
   /** Order lists are per branch; with all branches showing, open the order's own */
@@ -120,16 +121,23 @@ export default function HomePage() {
   return (
     <div className="max-w-7xl mx-auto space-y-5">
       {/* Header */}
-      <header>
-        <h1 className={cn("text-xl sm:text-2xl font-semibold tracking-tight", t.text)}>
-          {greeting()}
-          {name ? `, ${name}` : ""}
-        </h1>
-        <p className={cn("text-sm mt-0.5", t.textSecondary)}>
-          {scope && <span className={cn("font-medium", t.text)}>{scope}</span>}
-          {scope && " · "}
-          {new Date().toLocaleDateString("en-GH", { weekday: "long", day: "numeric", month: "long" })}
-        </p>
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className={cn("text-xl sm:text-2xl font-semibold tracking-tight", t.text)}>
+            {greeting()}
+            {name ? `, ${name}` : ""}
+          </h1>
+          <p className={cn("text-sm mt-0.5", t.textSecondary)}>
+            {scope && <span className={cn("font-medium", t.text)}>{scope}</span>}
+            {scope && " · "}
+            {new Date().toLocaleDateString("en-GH", { weekday: "long", day: "numeric", month: "long" })}
+          </p>
+        </div>
+        {hasPermission(PERMISSIONS.ORDERS_CREATE) && step !== "branch" && (
+          <Button variant="secondary" size="lg" icon={Banknote} onClick={() => navigate("/app/walk-in-sales?new=1")}>
+            Record walk-in sale
+          </Button>
+        )}
       </header>
 
       {isManager && <NewPromoAlert />}
