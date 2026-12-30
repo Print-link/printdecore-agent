@@ -7,6 +7,7 @@ import { whatsappService } from '../services/whatsappService';
 import { WALKTHROUGH_DONE_PREFIX } from './walkthroughStore';
 import { SEEN_PROMOS_PREFIX } from '../lib/seenPromos';
 import { SERVICE_DRAFTS_PREFIX } from '../lib/serviceDrafts';
+import { HIDE_AMOUNTS_KEY } from './hideAmountsStore';
 
 interface AuthState {
   user: User | null;
@@ -143,12 +144,12 @@ export const useAuthStore = create<AuthState & AuthActions>()(
 				// Clear ALL localStorage data after state update
 				// This ensures we remove auth-storage, appSettings, theme, auth-token, and any other stored data,
 				// except who has finished the getting-started guide (so it doesn't come back next sign-in)
-				// and services not finished yet
+				// services not finished yet, and whether amounts are hidden
 				try {
 					if (typeof window !== "undefined" && window.localStorage) {
 						const store = window.localStorage;
 						const kept = Object.keys(store)
-							.filter((key) => key.startsWith(WALKTHROUGH_DONE_PREFIX) || key.startsWith(SEEN_PROMOS_PREFIX) || key.startsWith(SERVICE_DRAFTS_PREFIX))
+							.filter((key) => key.startsWith(WALKTHROUGH_DONE_PREFIX) || key.startsWith(SEEN_PROMOS_PREFIX) || key.startsWith(SERVICE_DRAFTS_PREFIX) || key === HIDE_AMOUNTS_KEY)
 							.map((key) => [key, store.getItem(key)] as const);
 						store.clear();
 						for (const [key, value] of kept) if (value !== null) store.setItem(key, value);

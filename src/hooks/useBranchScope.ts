@@ -17,7 +17,11 @@ export const BRANCH_ONLY_PATHS = [
   "/app/branch-info",
 ];
 
+/** Counter sales: part of Orders, but they can show every branch together */
+export const WALK_IN_PATH = "/app/orders/walk-in";
+
 export const isBranchOnlyPath = (pathname: string) =>
+  !pathname.startsWith(WALK_IN_PATH) &&
   BRANCH_ONLY_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
 
 /** The manager's branches (shares the cache the branch pages invalidate) */

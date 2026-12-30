@@ -18,6 +18,8 @@ import { STAGE_STATUSES, STAGE_LABELS, isOpenStatus } from "../../lib/orderStage
 import { isJobOffer, needsQuote, waitingSince } from "../../lib/quoteUrgency";
 import { JobOffersPanel } from "../../components/shared/job-offers";
 import { QuoteNeededPill, QuoteQueueBar, UrgencyEdge, WaitingFor } from "../../components/shared/order-detail";
+import { OrdersTabs } from '../../components/shared/OrdersTabs';
+import { HideFloatingSale } from '../../stores/recordSaleStore';
 import { PageEmpty } from '../../components/shared/SetupEmpty';
 
 /**
@@ -169,6 +171,7 @@ export default function OrdersPage() {
 		<div className="flex flex-col h-full overflow-hidden">
 			{/* Header */}
 			<div className="flex-shrink-0 mb-2">
+				<OrdersTabs />
 				<div className="flex items-center justify-between mb-2 flex-wrap gap-2">
 					<h2 className={cn('text-lg sm:text-xl font-bold', t.text)}>
 						Orders ({filteredOrders.length})
@@ -237,7 +240,7 @@ export default function OrdersPage() {
 						none && !selectedOrder && 'lg:max-w-none lg:flex-1'
 					)}
 				>
-					<div className="flex-1 overflow-y-auto overflow-x-hidden pr-1 pb-4">
+					<div className="flex-1 overflow-y-auto overflow-x-hidden pr-1 pb-20 md:pb-4">
 						<JobOffersPanel className="mb-3" />
 						<QuoteQueueBar
 							requestedAt={orders.filter(needsQuote).map(waitingSince)}
@@ -327,6 +330,7 @@ export default function OrdersPage() {
 				{/* Preview Panel */}
 				{selectedOrder && (
 					<div className="flex-1 flex flex-col overflow-hidden min-w-0 w-full lg:w-auto">
+						<HideFloatingSale />
 						<OrderDetailPreview
 							order={selectedOrder}
 							branchId={branchId}

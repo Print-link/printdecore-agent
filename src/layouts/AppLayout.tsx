@@ -17,7 +17,6 @@ import {
   Building,
   Palette,
   Tag,
-  Banknote,
   Users,
   UserCircle,
   Settings,
@@ -37,7 +36,7 @@ import { ErrorBoundary } from "../components/shared/ErrorBoundary";
 import { BillingBanner } from "../components/shared/BillingNotices";
 import { ScopeSwitcher } from "../components/shared/ScopeSwitcher";
 import { RequireBranch } from "../components/shared/RequireBranch";
-import { useAutoScope, isBranchOnlyPath } from "../hooks/useBranchScope";
+import { useAutoScope, isBranchOnlyPath, WALK_IN_PATH } from "../hooks/useBranchScope";
 import { settlementsApi } from "../services/api/settlements";
 import { shopPricingApi } from "../services/api/shopPricing";
 import { useShopPromos } from "../hooks/useShopPromos";
@@ -52,6 +51,10 @@ import { usePermissions, PERMISSIONS } from "../hooks/usePermissions";
 import { needsQuote, quoteUrgency, useNow, waitingSince } from "../lib/quoteUrgency";
 import { JobOfferAlert } from "../components/shared/job-offers";
 import { useJobOffers } from "../hooks/useJobOffers";
+import { OrdersTabs } from "../components/shared/OrdersTabs";
+import { RecordSaleModal } from "../components/shared/walk-in/RecordSaleModal";
+import { RecordSaleFloatingButton, RecordSaleTopButton } from "../components/shared/walk-in/RecordSaleButton";
+import { useRecordSale } from "../stores/recordSaleStore";
 
 interface NavItem {
   path: string;
@@ -93,7 +96,7 @@ const isOn = (pathname: string, item: Pick<NavItem, "path" | "also">) =>
   [item.path, ...(item.also ?? [])].some((p) => pathname === p || pathname.startsWith(p + "/"));
 
 /** Pages that cover every branch, but have nothing to work on before the first one */
-const NEEDS_A_BRANCH = ["/app/walk-in-sales", "/app/marketing", "/app/user-management"];
+const NEEDS_A_BRANCH = [WALK_IN_PATH, "/app/marketing", "/app/user-management"];
 
 export default function AppLayout() {
   const { user, logout } = useAuthStore();
@@ -135,6 +138,7 @@ export default function AppLayout() {
   }, [success, playSound]);
 
   const { isManager, isClerk, hasPermission } = usePermissions();
+  const { open: recordingSale, setOpen: setRecordingSale } = useRecordSale();
   const hasBranchSelected = Boolean(selectedBranch);
   useAutoScope();
 
@@ -160,6 +164,8 @@ export default function AppLayout() {
     enabled: !!selectedBranch?.id && isManager,
     staleTime: 60000,
   });
+  // A sale belongs to a branch, so not before there is one
+  const canRecordSale = (isManager || hasPermission(PERMISSIONS.ORDERS_CREATE)) && setupStep !== "branch";
   const hasNoPaymentMethod =
     isManager &&
     setupStep === "payment" &&
@@ -303,14 +309,16 @@ export default function AppLayout() {
       {
         items: [
           { path: "/app/home", label: "Home", icon: Home },
-          can(PERMISSIONS.ORDERS_VIEW) && {
-            path: "/app/orders",
-            also: ["/app/jobs"],
-            label: "Orders",
-            icon: ShoppingBag,
-            badges: ordersBadges,
-          },
-          can(PERMISSIONS.ORDERS_CREATE) && { path: "/app/walk-in-sales", label: "Walk-in sales", icon: Banknote },
+          can(PERMISSIONS.ORDERS_VIEW)
+            ? {
+                path: "/app/orders",
+                also: ["/app/jobs"],
+                label: "Orders",
+                icon: ShoppingBag,
+                badges: ordersBadges,
+              }
+            : // Staff who only take counter sales
+              can(PERMISSIONS.ORDERS_CREATE) && { path: WALK_IN_PATH, label: "Walk-in sales", icon: ShoppingBag },
           can(PERMISSIONS.MESSAGES_VIEW) && {
             path: "/app/messages",
             label: "Messages",
@@ -510,6 +518,7 @@ export default function AppLayout() {
           </button>
 
           <div className="flex items-center gap-4 ml-auto">
+            {canRecordSale && <RecordSaleTopButton />}
             {/* Theme Toggle */}
             <button
               onClick={toggleTheme}
@@ -651,9 +660,18 @@ export default function AppLayout() {
         <BillingBanner />
 
         {/* Page Content */}
-        <main className="flex-1 overflow-y-auto p-4 md:p-6">
+        <main
+          className={cn(
+            "flex-1 overflow-y-auto p-4 md:p-6",
+            // Room to scroll the last row clear of the floating button. The order list scrolls inside itself.
+            canRecordSale && !["/app/orders", "/app/jobs", "/app/messages"].includes(location.pathname) && "pb-24 md:pb-6",
+          )}
+        >
           {isManager && !selectedBranch && isBranchOnlyPath(location.pathname) ? (
-            <RequireBranch />
+            <>
+              {isOn(location.pathname, { path: "/app/orders", also: ["/app/jobs"] }) && <OrdersTabs />}
+              <RequireBranch />
+            </>
           ) : setupStep === "branch" && NEEDS_A_BRANCH.some((p) => location.pathname.startsWith(p)) ? (
             <SetupEmpty step="branch" plain />
           ) : (
@@ -666,6 +684,9 @@ export default function AppLayout() {
           )}
         </main>
       </div>
+
+      {canRecordSale && <RecordSaleFloatingButton />}
+      {canRecordSale && recordingSale && <RecordSaleModal onClose={() => setRecordingSale(false)} />}
 
       <SetupGuide />
     </div>

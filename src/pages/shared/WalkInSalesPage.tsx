@@ -1,12 +1,15 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
 import { useAuthStore } from "../../stores/authStore";
 import { useBranchStore } from "../../stores/branchStore";
 import { usePermissions } from "../../hooks/usePermissions";
 import { useToast } from "../../contexts/ToastContext";
 import { walkInSalesApi, type PaymentMethod, type WalkInPeriod, type WalkInSale } from "../../services/api/walkInSales";
-import { RecordSaleModal } from "../../components/shared/walk-in/RecordSaleModal";
+import { METHOD_LABEL, saleTime } from "../../components/shared/walk-in/format";
+import { OrdersTabs } from "../../components/shared/OrdersTabs";
+import { HideAmountsButton } from "../../components/shared/HideAmountsButton";
+import { useAmount } from "../../stores/hideAmountsStore";
+import { useRecordSale } from "../../stores/recordSaleStore";
 import { Badge, Button, EmptyState, Input, Modal, Skeleton } from "../../components/ui";
 import { Plus, Receipt } from "../../components/icons";
 import { useThemeClasses } from "../../lib/theme";
@@ -18,26 +21,22 @@ const PERIODS: { value: WalkInPeriod; label: string; empty: string }[] = [
   { value: "30d", label: "30 days", empty: "No walk-in sales in the last 30 days" },
 ];
 
-const METHOD_LABEL: Record<PaymentMethod, string> = { cash: "Cash", momo: "MoMo", bank: "Card or bank" };
-
 const when = (iso: string, period: WalkInPeriod) => {
   const d = new Date(iso);
-  const time = d.toLocaleTimeString("en-GH", { hour: "numeric", minute: "2-digit" });
+  const time = saleTime(iso);
   return period === "today" ? time : `${d.toLocaleDateString("en-GH", { day: "numeric", month: "short" })}, ${time}`;
 };
 
-/** Sales made at the counter: the takings, and each sale behind them. ?new=1 opens the form. */
+/** Sales made at the counter: the takings, and each sale behind them. */
 export default function WalkInSalesPage() {
   const t = useThemeClasses();
   const { user } = useAuthStore();
   const { isManager } = usePermissions();
   const { selectedBranch } = useBranchStore();
-  const [params, setParams] = useSearchParams();
+  const money = useAmount();
+  const setRecording = useRecordSale((s) => s.setOpen);
   const [period, setPeriod] = useState<WalkInPeriod>("today");
   const [cancelling, setCancelling] = useState<WalkInSale | null>(null);
-
-  const recording = params.has("new");
-  const setRecording = (on: boolean) => setParams(on ? { new: "1" } : {}, { replace: true });
 
   const branchId = isManager ? (selectedBranch?.id ?? null) : (user?.branch_id ?? null);
   const { data, isError, refetch } = useQuery({
@@ -48,22 +47,11 @@ export default function WalkInSalesPage() {
 
   const allBranches = isManager && !selectedBranch;
   const current = PERIODS.find((p) => p.value === period)!;
-  const recordButton = (
-    <Button icon={Plus} size="lg" className="w-full sm:w-auto" onClick={() => setRecording(true)}>
-      Record a sale
-    </Button>
-  );
-
   return (
     <>
-      <div className="max-w-4xl mx-auto space-y-5">
-        <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className={cn("text-xl sm:text-2xl font-semibold tracking-tight", t.text)}>Walk-in sales</h1>
-            <p className={cn("text-sm mt-0.5", t.textSecondary)}>Sales at your counter. No commission.</p>
-          </div>
-          {recordButton}
-        </header>
+      <OrdersTabs />
+      <div className="max-w-4xl mx-auto">
+        <h1 className="sr-only">Walk-in sales</h1>
 
         <section className={cn("rounded-xl overflow-hidden", t.surface)}>
           <div className={cn("flex flex-wrap items-start justify-between gap-4 p-5 border-b", t.border)}>
@@ -71,7 +59,10 @@ export default function WalkInSalesPage() {
               <p className={cn("text-sm", t.textSecondary)}>{data && !data.everyone ? "Recorded by you" : "Total"}</p>
               {data ? (
                 <>
-                  <p className={cn("text-3xl font-semibold tabular-nums tracking-tight mt-0.5", t.text)}>{formatCurrency(data.total)}</p>
+                  <div className="flex items-center gap-1 mt-0.5">
+                      <p className={cn("text-3xl font-semibold tabular-nums tracking-tight", t.text)}>{money(data.total)}</p>
+                      <HideAmountsButton />
+                    </div>
                   <p className={cn("text-sm mt-1", t.textSecondary)}>
                     {data.count} {data.count === 1 ? "sale" : "sales"}
                   </p>
@@ -106,7 +97,7 @@ export default function WalkInSalesPage() {
               {(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((m) => (
                 <div key={m} className="flex sm:block items-baseline justify-between px-5 py-1.5 sm:py-3">
                   <dt className={cn("text-sm sm:text-xs", t.textSecondary)}>{METHOD_LABEL[m]}</dt>
-                  <dd className={cn("text-sm sm:text-base font-semibold tabular-nums sm:mt-0.5", t.text)}>{formatCurrency(data.byMethod[m])}</dd>
+                  <dd className={cn("text-sm sm:text-base font-semibold tabular-nums sm:mt-0.5", t.text)}>{money(data.byMethod[m])}</dd>
                 </div>
               ))}
             </dl>
@@ -123,7 +114,7 @@ export default function WalkInSalesPage() {
               </div>
             )
           ) : !data.sales.length ? (
-            <EmptyState icon={Receipt} title={current.empty} />
+            <EmptyState icon={Receipt} title={current.empty} action={<Button icon={Plus} onClick={() => setRecording(true)}>Record a sale</Button>} />
           ) : (
             <ul className={cn("divide-y", t.isDark ? "divide-gray-700" : "divide-gray-100")}>
               {data.sales.map((s) => (
@@ -133,7 +124,6 @@ export default function WalkInSalesPage() {
           )}
         </section>
       </div>
-      {recording && <RecordSaleModal onClose={() => setRecording(false)} />}
       {cancelling && <CancelSaleModal sale={cancelling} onClose={() => setCancelling(null)} />}
     </>
   );
@@ -153,6 +143,7 @@ function SaleRow({
   onCancel: () => void;
 }) {
   const t = useThemeClasses();
+  const money = useAmount();
   const details = [when(s.createdAt, period), METHOD_LABEL[s.paymentMethod], showBranch && s.branchName, showRecorder && s.recordedBy].filter(Boolean).join(" · ");
   const extra = [s.customerName, s.customerPhone, s.note].filter(Boolean).join(" · ");
   return (
@@ -167,12 +158,12 @@ function SaleRow({
         {s.cancelled && s.cancelReason && <p className={cn("text-xs mt-0.5 break-words", t.textSecondary)}>Reason: {s.cancelReason}</p>}
       </div>
       <div className="flex flex-col items-end gap-1 shrink-0">
-        <p className={cn("text-sm font-semibold tabular-nums", s.cancelled ? cn("line-through", t.textTertiary) : t.text)}>{formatCurrency(s.amount)}</p>
+        <p className={cn("text-sm font-semibold tabular-nums", s.cancelled ? cn("line-through", t.textTertiary) : t.text)}>{money(s.amount)}</p>
         {s.cancelled ? (
           <Badge color="red">Cancelled</Badge>
         ) : (
           s.canCancel && (
-            <button type="button" onClick={onCancel} aria-label={`Cancel ${s.item}, ${formatCurrency(s.amount)}`} className={cn("text-xs px-3 py-2 -mr-3 -my-1 hover:underline", t.textSecondary)}>
+            <button type="button" onClick={onCancel} aria-label={`Cancel ${s.item}, ${money(s.amount)}`} className={cn("text-xs px-3 py-2 -mr-3 -my-1 hover:underline", t.textSecondary)}>
               Cancel
             </button>
           )

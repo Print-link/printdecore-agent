@@ -12,10 +12,9 @@ import { JobOffersPanel } from "../../components/shared/job-offers";
 import { SetupCard, SetupEmpty } from "../../components/shared/SetupEmpty";
 import { NewPromoAlert } from "../../components/shared/NewPromoAlert";
 import { useShopSetup } from "../../hooks/useShopSetup";
-import { Button, StatusBadge } from "../../components/ui";
+import { StatusBadge } from "../../components/ui";
 import {
   ArrowRight,
-  Banknote,
   CheckCircle,
   Clock,
   AlertTriangle,
@@ -30,7 +29,10 @@ import {
   SpinnerRing,
 } from "../../components/icons";
 import { useThemeClasses } from "../../lib/theme";
-import { cn, formatCurrency } from "../../lib/utils";
+import { cn } from "../../lib/utils";
+import { useAmount, useHideAmounts } from "../../stores/hideAmountsStore";
+import { HideAmountsButton } from "../../components/shared/HideAmountsButton";
+import { TodaysWalkIns } from "../../components/shared/walk-in/TodaysWalkIns";
 
 const PERIODS: { value: HomePeriod; label: string; previous: string }[] = [
   { value: "today", label: "Today", previous: "yesterday" },
@@ -121,23 +123,16 @@ export default function HomePage() {
   return (
     <div className="max-w-7xl mx-auto space-y-5">
       {/* Header */}
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className={cn("text-xl sm:text-2xl font-semibold tracking-tight", t.text)}>
-            {greeting()}
-            {name ? `, ${name}` : ""}
-          </h1>
-          <p className={cn("text-sm mt-0.5", t.textSecondary)}>
-            {scope && <span className={cn("font-medium", t.text)}>{scope}</span>}
-            {scope && " · "}
-            {new Date().toLocaleDateString("en-GH", { weekday: "long", day: "numeric", month: "long" })}
-          </p>
-        </div>
-        {hasPermission(PERMISSIONS.ORDERS_CREATE) && step !== "branch" && (
-          <Button variant="secondary" size="lg" icon={Banknote} onClick={() => navigate("/app/walk-in-sales?new=1")}>
-            Record walk-in sale
-          </Button>
-        )}
+      <header>
+        <h1 className={cn("text-xl sm:text-2xl font-semibold tracking-tight", t.text)}>
+          {greeting()}
+          {name ? `, ${name}` : ""}
+        </h1>
+        <p className={cn("text-sm mt-0.5", t.textSecondary)}>
+          {scope && <span className={cn("font-medium", t.text)}>{scope}</span>}
+          {scope && " · "}
+          {new Date().toLocaleDateString("en-GH", { weekday: "long", day: "numeric", month: "long" })}
+        </p>
       </header>
 
       {isManager && <NewPromoAlert />}
@@ -170,6 +165,9 @@ export default function HomePage() {
               open={(q) => openOrders(q)}
               openMessages={() => navigate("/app/messages")}
             />
+            {hasPermission(PERMISSIONS.ORDERS_CREATE) && (
+              <TodaysWalkIns className="lg:order-last lg:col-span-5" branchId={branchId} showBranch={allBranches} />
+            )}
             <Pipeline className="lg:col-span-2" data={data} open={(stage) => openOrders(`?filter=stage:${stage}`)} />
           </div>
 
@@ -532,11 +530,12 @@ function Performance({
   refreshing: boolean;
 }) {
   const t = useThemeClasses();
+  const money = useAmount();
   const m = data.metrics;
   const figures = [
-    { label: "Sales", value: formatCurrency(m.sales.current), delta: <Delta value={change(m.sales)} previousLabel={previousLabel} /> },
+    { label: "Sales", value: money(m.sales.current), delta: <Delta value={change(m.sales)} previousLabel={previousLabel} /> },
     { label: "Orders", value: String(m.orders.current), delta: <Delta value={change(m.orders)} previousLabel={previousLabel} /> },
-    { label: "Average order", value: formatCurrency(m.averageOrder.current), delta: <Delta value={change(m.averageOrder)} previousLabel={previousLabel} /> },
+    { label: "Average order", value: money(m.averageOrder.current), delta: <Delta value={change(m.averageOrder)} previousLabel={previousLabel} /> },
     {
       label: "Rating",
       value: m.rating.count ? (
@@ -592,7 +591,10 @@ function Performance({
               i === 2 && "lg:border-l",
             )}
           >
-            <dt className={cn("text-xs font-medium uppercase tracking-wide", t.textTertiary)}>{f.label}</dt>
+            <dt className={cn("flex items-center gap-1 text-xs font-medium uppercase tracking-wide", t.textTertiary)}>
+              {f.label}
+              {f.label === "Sales" && <HideAmountsButton className="-my-2" />}
+            </dt>
             <dd className={cn("mt-1 text-xl sm:text-2xl font-semibold tabular-nums tracking-tight", t.text)}>{f.value}</dd>
             <dd className="mt-0.5">{f.delta}</dd>
           </div>
@@ -617,6 +619,8 @@ function Performance({
 
 function SalesTrend({ data }: { data: VendorHome }) {
   const t = useThemeClasses();
+  const money = useAmount();
+  const hidden = useHideAmounts((s) => s.hidden);
   const stroke = t.isDark ? "#fbbf24" : "#d97706"; // amber 400 / 600
   const grid = t.isDark ? "#374151" : "#f3f4f6";
   const axis = t.isDark ? "#9ca3af" : "#6b7280";
@@ -638,7 +642,7 @@ function SalesTrend({ data }: { data: VendorHome }) {
           tickLine={false}
           axisLine={false}
           width={48}
-          tickFormatter={axisMoney}
+          tickFormatter={hidden ? () => "••" : axisMoney}
         />
         <Tooltip
           cursor={{ stroke: axis, strokeDasharray: "3 3" }}
@@ -648,7 +652,7 @@ function SalesTrend({ data }: { data: VendorHome }) {
             return (
               <div className={cn("rounded-lg border px-3 py-2 shadow-lg text-xs", t.isDark ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200")}>
                 <p className={cn("font-medium mb-0.5", t.text)}>{p.label}</p>
-                <p className={t.text}>{formatCurrency(p.sales)}</p>
+                <p className={t.text}>{money(p.sales)}</p>
                 <p className={t.textSecondary}>{plural(p.orders, "order")}</p>
               </div>
             );
@@ -662,6 +666,7 @@ function SalesTrend({ data }: { data: VendorHome }) {
 
 function TopProducts({ data }: { data: VendorHome }) {
   const t = useThemeClasses();
+  const money = useAmount();
   const max = Math.max(...data.topProducts.map((p) => p.sales), 1);
   if (!data.topProducts.length) {
     return (
@@ -677,7 +682,7 @@ function TopProducts({ data }: { data: VendorHome }) {
           <div className="flex items-baseline gap-2 text-sm">
             <span className={cn("w-4 text-xs tabular-nums", t.textTertiary)}>{i + 1}</span>
             <span className={cn("flex-1 truncate", t.text)}>{p.name}</span>
-            <span className={cn("tabular-nums shrink-0 font-medium", t.text)}>{formatCurrency(p.sales, { compact: true })}</span>
+            <span className={cn("tabular-nums shrink-0 font-medium", t.text)}>{money(p.sales, { compact: true })}</span>
           </div>
           <div className="flex items-center gap-2 mt-1 pl-6">
             <div className={cn("h-1.5 flex-1 rounded-full overflow-hidden", t.isDark ? "bg-gray-700" : "bg-gray-100")}>
@@ -695,6 +700,7 @@ function TopProducts({ data }: { data: VendorHome }) {
 
 function BranchTable({ data, showMoney, pick }: { data: VendorHome; showMoney: boolean; pick: (b: { id: string }) => void }) {
   const t = useThemeClasses();
+  const money = useAmount();
   const th = cn("px-5 py-2.5 text-xs font-medium uppercase tracking-wide text-right", t.textTertiary);
   return (
     <Panel title="Branches" subtitle="Select a branch to work in it">
@@ -717,7 +723,7 @@ function BranchTable({ data, showMoney, pick }: { data: VendorHome; showMoney: b
                 className={cn("cursor-pointer border-b last:border-0", t.border, t.isDark ? "hover:bg-gray-700/30" : "hover:bg-gray-50")}
               >
                 <td className={cn("px-5 py-3 font-medium", t.text)}>{b.name}</td>
-                {showMoney && <td className={cn("px-5 py-3 text-right tabular-nums", t.text)}>{formatCurrency(b.sales)}</td>}
+                {showMoney && <td className={cn("px-5 py-3 text-right tabular-nums", t.text)}>{money(b.sales)}</td>}
                 <td className={cn("px-5 py-3 text-right tabular-nums", t.text)}>{b.orders}</td>
                 <td className={cn("px-5 py-3 text-right tabular-nums", b.openOrders ? t.text : t.textTertiary)}>{b.openOrders}</td>
                 <td className={cn("px-5 py-3 text-right tabular-nums", t.textSecondary)}>{b.rating ? b.rating.toFixed(1) : "–"}</td>
@@ -744,6 +750,7 @@ function RecentOrders({
   viewAll: () => void;
 }) {
   const t = useThemeClasses();
+  const money = useAmount();
   const th = cn("px-3 sm:px-5 py-2.5 text-xs font-medium uppercase tracking-wide text-left whitespace-nowrap", t.textTertiary);
   return (
     <Panel
@@ -782,7 +789,7 @@ function RecentOrders({
                       {o.items > 1 && <span className={t.textTertiary}> +{o.items - 1} more</span>}
                     </span>
                     <span className={cn("block text-xs truncate sm:hidden", t.textTertiary)}>
-                      {[o.customerName ?? "Customer", when(o.createdAt), showMoney && formatCurrency(o.total)].filter(Boolean).join(" · ")}
+                      {[o.customerName ?? "Customer", when(o.createdAt), showMoney && money(o.total)].filter(Boolean).join(" · ")}
                     </span>
                   </td>
                   <td className={cn("px-3 sm:px-5 py-3 hidden sm:table-cell whitespace-nowrap", t.textSecondary)}>{o.customerName ?? "Customer"}</td>
@@ -791,7 +798,7 @@ function RecentOrders({
                     <StatusBadge status={o.status as never} className="text-[11px] px-2 py-0.5 whitespace-nowrap" />
                   </td>
                   <td className={cn("px-3 sm:px-5 py-3 hidden sm:table-cell whitespace-nowrap", t.textTertiary)}>{when(o.createdAt)}</td>
-                  {showMoney && <td className={cn("px-3 sm:px-5 py-3 text-right tabular-nums whitespace-nowrap hidden sm:table-cell", t.text)}>{formatCurrency(o.total)}</td>}
+                  {showMoney && <td className={cn("px-3 sm:px-5 py-3 text-right tabular-nums whitespace-nowrap hidden sm:table-cell", t.text)}>{money(o.total)}</td>}
                 </tr>
               ))}
             </tbody>
